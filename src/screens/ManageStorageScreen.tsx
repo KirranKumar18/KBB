@@ -5,12 +5,12 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getStorageInfo, hardDeleteRecordsBefore, getReportExistsForMonths } from '../../database/queries/reportQueries';
-import { StorageInfo } from '../../types';
-import { formatDate, getMonthName } from '../../utils/dateHelpers';
-import { ConfirmDialog } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getStorageInfo, hardDeleteRecordsBefore, getReportExistsForMonths } from '../database/queries/reportQueries';
+import { StorageInfo } from '../types';
+import { formatDate, getMonthName } from '../utils/dateHelpers';
+import { ConfirmDialog } from '../components';
 
 export default function ManageStorageScreen() {
   const db = useSQLiteContext();

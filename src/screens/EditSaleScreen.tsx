@@ -3,14 +3,15 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platfo
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getAllPreformTypes } from '../../database/queries/preformTypeQueries';
-import { getSaleById, updateSale, softDeleteSale } from '../../database/queries/salesQueries';
-import { ChipSelector, ConfirmDialog } from '../../components';
-import { PreformType } from '../../types';
-import { formatDate } from '../../utils/dateHelpers';
-import { formatCurrency } from '../../utils/formatCurrency';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
+import { getSaleById, updateSale, softDeleteSale } from '../database/queries/salesQueries';
+import { getCurrentStock } from '../database/queries/inventoryQueries';
+import { ChipSelector, ConfirmDialog } from '../components';
+import { PreformType } from '../types';
+import { formatDate } from '../utils/dateHelpers';
+import { formatCurrency } from '../utils/formatCurrency';
 
 export default function EditSaleScreen({ navigation, route }: any) {
   const db = useSQLiteContext();
@@ -29,6 +30,10 @@ export default function EditSaleScreen({ navigation, route }: any) {
   const [saving, setSaving] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [originalQuantity, setOriginalQuantity] = useState(0);
+  const [originalTypeId, setOriginalTypeId] = useState(0);
+  const [availableStock, setAvailableStock] = useState<number | null>(null);
+  const [loadingStock, setLoadingStock] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -45,15 +50,45 @@ export default function EditSaleScreen({ navigation, route }: any) {
         setCustomer(sale.customer);
         setDate(sale.date);
         setNotes(sale.notes);
+        setOriginalQuantity(sale.quantity);
+        setOriginalTypeId(sale.preform_type_id);
       }
       setLoading(false);
     })();
   }, [db, saleId]);
 
+  // Fetch available stock whenever the selected type changes
+  useEffect(() => {
+    if (!preformTypeId || loading) return;
+    (async () => {
+      setLoadingStock(true);
+      try {
+        const stock = await getCurrentStock(db, preformTypeId);
+        // If editing the same type, add back the original quantity (since we're replacing it)
+        const adjustedStock = preformTypeId === originalTypeId ? stock + originalQuantity : stock;
+        setAvailableStock(adjustedStock);
+      } catch (err) {
+        console.error('Error fetching stock:', err);
+        setAvailableStock(null);
+      } finally {
+        setLoadingStock(false);
+      }
+    })();
+  }, [db, preformTypeId, loading, originalTypeId, originalQuantity]);
+
   const total = (parseFloat(quantity) || 0) * (parseFloat(rate) || 0);
 
   const handleSave = async () => {
     if (!preformTypeId || !quantity || !rate) { Alert.alert('Error', 'Fill in all required fields.'); return; }
+    const numQty = parseFloat(quantity) || 0;
+    if (availableStock !== null && numQty > availableStock) {
+      const typeName = preformTypes.find(t => t.id === preformTypeId)?.name || 'this item';
+      Alert.alert(
+        'Insufficient Stock',
+        `You only have ${availableStock} units of ${typeName} available. Cannot sell ${numQty} units.`
+      );
+      return;
+    }
     setSaving(true);
     try {
       await updateSale(db, saleId, preformTypeId, parseFloat(quantity), parseFloat(rate), customer.trim(), date, notes.trim());
@@ -86,6 +121,23 @@ export default function EditSaleScreen({ navigation, route }: any) {
         </View>
 
         <ChipSelector items={preformTypes} selectedId={preformTypeId} onSelect={setPreformTypeId} label="Bottle Size" />
+        {/* Available stock indicator */}
+        {preformTypeId > 0 && (
+          <View style={[styles.stockIndicator, {
+            backgroundColor: availableStock !== null && availableStock <= 0 ? colors.errorLight : colors.successLight,
+          }]}>
+            <MaterialCommunityIcons
+              name={availableStock !== null && availableStock <= 0 ? 'alert-circle-outline' : 'package-variant'}
+              size={14}
+              color={availableStock !== null && availableStock <= 0 ? colors.error : colors.success}
+            />
+            <Text style={[styles.stockIndicatorText, {
+              color: availableStock !== null && availableStock <= 0 ? colors.error : colors.success,
+            }]}>
+              {loadingStock ? 'Checking stock...' : availableStock !== null ? `${availableStock} units available` : 'Stock unavailable'}
+            </Text>
+          </View>
+        )}
 
         <View style={styles.rowInputs}>
           <View style={styles.halfField}>
@@ -136,4 +188,6 @@ const styles = StyleSheet.create({
   saveText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
   deleteBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1.5, gap: 8 },
   deleteText: { fontSize: 16, fontWeight: '600' },
+  stockIndicator: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -8, marginBottom: 16, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 4, alignSelf: 'flex-start' },
+  stockIndicatorText: { fontSize: 12, fontWeight: '600' },
 });

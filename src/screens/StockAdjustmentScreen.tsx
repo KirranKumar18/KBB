@@ -3,13 +3,14 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert,
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getAllPreformTypes } from '../../database/queries/preformTypeQueries';
-import { addStockAdjustment } from '../../database/queries/adjustmentQueries';
-import { ChipSelector } from '../../components';
-import { PreformType } from '../../types';
-import { getToday, formatDate } from '../../utils/dateHelpers';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
+import { addStockAdjustment } from '../database/queries/adjustmentQueries';
+import { getCurrentStock } from '../database/queries/inventoryQueries';
+import { ChipSelector } from '../components';
+import { PreformType } from '../types';
+import { getToday, formatDate } from '../utils/dateHelpers';
 
 const REASON_OPTIONS = [
   'Physical count mismatch',
@@ -53,6 +54,19 @@ export default function StockAdjustmentScreen({ navigation }: any) {
     setSaving(true);
     try {
       const delta = isPositive ? qty : -qty;
+      // Prevent negative stock from adjustments
+      if (!isPositive) {
+        const currentStock = await getCurrentStock(db, selectedTypeId);
+        if (qty > currentStock) {
+          const typeName = preformTypes.find(t => t.id === selectedTypeId)?.name || 'this item';
+          Alert.alert(
+            'Insufficient Stock',
+            `You only have ${currentStock} units of ${typeName} in stock. Cannot remove ${qty} units.`
+          );
+          setSaving(false);
+          return;
+        }
+      }
       await addStockAdjustment(db, selectedTypeId, delta, finalReason, date);
       triggerRefresh();
       navigation.goBack();

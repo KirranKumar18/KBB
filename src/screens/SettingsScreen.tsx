@@ -4,17 +4,19 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getSettingBool, setSettingBool } from '../../database/queries/settingsQueries';
-import { getStorageInfo, hardDeleteAllData } from '../../database/queries/reportQueries';
-import { StorageInfo } from '../../types';
-import { ConfirmDialog } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
+import { getSettingBool, setSettingBool } from '../database/queries/settingsQueries';
+import { getStorageInfo, hardDeleteAllData } from '../database/queries/reportQueries';
+import { StorageInfo } from '../types';
+import { ConfirmDialog } from '../components';
 
 export default function SettingsScreen({ navigation }: any) {
   const db = useSQLiteContext();
   const { colors, isDark, toggleTheme } = useTheme();
   const { triggerRefresh } = useAppStore();
+  const { user, signOut, isBoss } = useAuthStore();
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [dbSize, setDbSize] = useState('');
@@ -101,6 +103,68 @@ export default function SettingsScreen({ navigation }: any) {
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.scrollContent}>
+      {/* Account Info */}
+      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>ACCOUNT</Text>
+      <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight, padding: 16 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+            <View style={[styles.settingIcon, { backgroundColor: isBoss() ? colors.primary + '20' : colors.accent + '20' }]}>
+              <MaterialCommunityIcons
+                name={isBoss() ? 'shield-crown' : 'account-tie'}
+                size={22}
+                color={isBoss() ? colors.primary : colors.accent}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }} numberOfLines={1}>
+                {user?.email || 'Logged In'}
+              </Text>
+              <Text style={{ fontSize: 12, color: colors.textTertiary, textTransform: 'capitalize', marginTop: 2 }}>
+                Signed in as {user?.role || 'User'}
+              </Text>
+            </View>
+          </View>
+          <View
+            style={{
+              backgroundColor: isBoss() ? colors.primaryLight + '25' : colors.accentLight + '25',
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 6,
+              borderWidth: 1,
+              borderColor: isBoss() ? colors.primary : colors.accent,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '700', color: isBoss() ? colors.primary : colors.accent, textTransform: 'uppercase' }}>
+              {user?.role}
+            </Text>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingVertical: 10,
+            borderRadius: 8,
+            backgroundColor: colors.surfaceElevated,
+            borderWidth: 1,
+            borderColor: colors.borderLight,
+            gap: 8,
+          }}
+          onPress={() => {
+            Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
+            ]);
+          }}
+          activeOpacity={0.7}
+        >
+          <MaterialCommunityIcons name="logout" size={16} color={colors.error} />
+          <Text style={{ color: colors.error, fontSize: 13, fontWeight: '700' }}>SIGN OUT</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Appearance */}
       <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>APPEARANCE</Text>
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
@@ -119,31 +183,35 @@ export default function SettingsScreen({ navigation }: any) {
         />
       </View>
 
-      {/* Data Management */}
-      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>DATA</Text>
-      <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-        <SettingRow
-          icon="cube-outline"
-          label="Manage Preform Types"
-          subtitle="Add, edit, or deactivate sizes"
-          onPress={() => navigation.navigate('ManagePreformTypes')}
-        />
-        <SettingRow
-          icon="database-export-outline"
-          label="Backup Database"
-          subtitle="Export .db file for safekeeping"
-          onPress={handleBackup}
-        />
-        <SettingRow
-          icon="harddisk"
-          label="Manage Storage"
-          subtitle={dbSize ? `Database size: ${dbSize}` : 'View storage usage'}
-          onPress={() => navigation.navigate('ManageStorage')}
-        />
-      </View>
+      {/* Data Management (Boss only) */}
+      {isBoss() && (
+        <>
+          <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>DATA</Text>
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+            <SettingRow
+              icon="cube-outline"
+              label="Manage Preform Types"
+              subtitle="Add, edit, or deactivate sizes"
+              onPress={() => navigation.navigate('ManagePreformTypes')}
+            />
+            <SettingRow
+              icon="database-export-outline"
+              label="Backup Database"
+              subtitle="Export .db file for safekeeping"
+              onPress={handleBackup}
+            />
+            <SettingRow
+              icon="harddisk"
+              label="Manage Storage"
+              subtitle={dbSize ? `Database size: ${dbSize}` : 'View storage usage'}
+              onPress={() => navigation.navigate('ManageStorage')}
+            />
+          </View>
+        </>
+      )}
 
-      {/* Storage Info */}
-      {storageInfo && (
+      {/* Storage Info (Boss only) */}
+      {isBoss() && storageInfo && (
         <>
           <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>STORAGE</Text>
           <View style={[styles.statsGrid, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
@@ -170,16 +238,20 @@ export default function SettingsScreen({ navigation }: any) {
         </>
       )}
 
-      {/* Danger Zone */}
-      <Text style={[styles.sectionTitle, { color: colors.error }]}>DANGER ZONE</Text>
-      <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.error + '30' }]}>
-        <SettingRow
-          icon="delete-forever"
-          label="Erase All Data"
-          subtitle="Delete everything and start fresh"
-          onPress={() => setShowResetDialog(true)}
-        />
-      </View>
+      {/* Danger Zone (Boss only) */}
+      {isBoss() && (
+        <>
+          <Text style={[styles.sectionTitle, { color: colors.error }]}>DANGER ZONE</Text>
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.error + '30' }]}>
+            <SettingRow
+              icon="delete-forever"
+              label="Erase All Data"
+              subtitle="Delete everything and start fresh"
+              onPress={() => setShowResetDialog(true)}
+            />
+          </View>
+        </>
+      )}
 
       {/* About */}
       <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>ABOUT</Text>

@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Alert, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getAllPreformTypesIncludingInactive, addPreformType, updatePreformType, deactivatePreformType, reactivatePreformType } from '../../database/queries/preformTypeQueries';
-import { PreformType } from '../../types';
-import { ConfirmDialog } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getAllPreformTypesIncludingInactive, addPreformType, updatePreformType, deactivatePreformType, reactivatePreformType } from '../database/queries/preformTypeQueries';
+import { PreformType } from '../types';
+import { ConfirmDialog } from '../components';
 
 export default function ManagePreformTypesScreen() {
   const db = useSQLiteContext();

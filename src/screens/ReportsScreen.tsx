@@ -4,14 +4,15 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getMonthlyReports } from '../../database/queries/reportQueries';
-import { generateMonthlyReport, shareReport } from '../../services/reportGenerator';
-import { MonthlyReport } from '../../types';
-import { getMonthName, getCurrentMonthYear, getPreviousMonthYear } from '../../utils/dateHelpers';
-import { formatNumber } from '../../utils/formatCurrency';
-import { AppHeader } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
+import { getMonthlyReports } from '../database/queries/reportQueries';
+import { generateMonthlyReport, shareReport } from '../services/reportGenerator';
+import { MonthlyReport } from '../types';
+import { getMonthName, getCurrentMonthYear, getPreviousMonthYear } from '../utils/dateHelpers';
+import { formatNumber } from '../utils/formatCurrency';
+import { AppHeader } from '../components';
 
 interface MonthlyLedgerRow {
   month: number;
@@ -27,6 +28,8 @@ export default function ReportsScreen({ navigation }: any) {
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { refreshKey } = useAppStore();
+  const { isBoss } = useAuthStore();
+  const canDownloadReport = isBoss();
 
   const [ledgerRows, setLedgerRows] = useState<MonthlyLedgerRow[]>([]);
   const [reports, setReports] = useState<MonthlyReport[]>([]);
@@ -182,66 +185,68 @@ export default function ReportsScreen({ navigation }: any) {
           </Text>
         </View>
 
-        {/* Generate Card */}
-        <View style={[styles.generateCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.generateHeader}>
-            <Text style={[styles.generateTitle, { color: colors.textSecondary }]}>
-              GENERATE MONTHLY LEDGER
+        {/* Generate Card (Boss only) */}
+        {canDownloadReport && (
+          <View style={[styles.generateCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.generateHeader}>
+              <Text style={[styles.generateTitle, { color: colors.textSecondary }]}>
+                GENERATE MONTHLY LEDGER
+              </Text>
+              <MaterialCommunityIcons name="file-excel-box" size={20} color={colors.primary} />
+            </View>
+            <Text style={[styles.generateDesc, { color: colors.textTertiary }]}>
+              Exports an Excel workbook with opening stock, purchases, sales, and closing balance.
             </Text>
-            <MaterialCommunityIcons name="file-excel-box" size={20} color={colors.primary} />
-          </View>
-          <Text style={[styles.generateDesc, { color: colors.textTertiary }]}>
-            Exports an Excel workbook with opening stock, purchases, sales, and closing balance.
-          </Text>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.monthScroll}>
-            {monthOptions.map((opt) => {
-              const isSelected = selectedMonth === opt.month && selectedYear === opt.year;
-              return (
-                <TouchableOpacity
-                  key={`${opt.month}-${opt.year}`}
-                  style={[
-                    styles.monthChip,
-                    {
-                      backgroundColor: isSelected ? colors.primary : colors.surfaceElevated,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                    },
-                  ]}
-                  onPress={() => {
-                    setSelectedMonth(opt.month);
-                    setSelectedYear(opt.year);
-                  }}
-                  activeOpacity={0.75}
-                >
-                  <Text
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.monthScroll}>
+              {monthOptions.map((opt) => {
+                const isSelected = selectedMonth === opt.month && selectedYear === opt.year;
+                return (
+                  <TouchableOpacity
+                    key={`${opt.month}-${opt.year}`}
                     style={[
-                      styles.monthChipText,
-                      { color: isSelected ? '#FFFFFF' : colors.text },
+                      styles.monthChip,
+                      {
+                        backgroundColor: isSelected ? colors.primary : colors.surfaceElevated,
+                        borderColor: isSelected ? colors.primary : colors.border,
+                      },
                     ]}
+                    onPress={() => {
+                      setSelectedMonth(opt.month);
+                      setSelectedYear(opt.year);
+                    }}
+                    activeOpacity={0.75}
                   >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                    <Text
+                      style={[
+                        styles.monthChipText,
+                        { color: isSelected ? '#FFFFFF' : colors.text },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
-          <TouchableOpacity
-            style={[styles.generateBtn, { backgroundColor: colors.primary, opacity: generating ? 0.7 : 1 }]}
-            onPress={() => handleGenerate(selectedMonth, selectedYear)}
-            disabled={generating}
-            activeOpacity={0.85}
-          >
-            {generating ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <MaterialCommunityIcons name="file-download-outline" size={18} color="#FFFFFF" />
-            )}
-            <Text style={styles.generateBtnText}>
-              {generating ? 'GENERATING...' : `GENERATE ${getMonthName(selectedMonth).toUpperCase()} REPORT`}
-            </Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={[styles.generateBtn, { backgroundColor: colors.primary, opacity: generating ? 0.7 : 1 }]}
+              onPress={() => handleGenerate(selectedMonth, selectedYear)}
+              disabled={generating}
+              activeOpacity={0.85}
+            >
+              {generating ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <MaterialCommunityIcons name="file-download-outline" size={18} color="#FFFFFF" />
+              )}
+              <Text style={styles.generateBtnText}>
+                {generating ? 'GENERATING...' : `GENERATE ${getMonthName(selectedMonth).toUpperCase()} REPORT`}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Monthly Ledger Table (Stitch Grid) */}
         <View style={[styles.tableContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -251,7 +256,7 @@ export default function ReportsScreen({ navigation }: any) {
             <Text style={[styles.colHeader, styles.colData, { color: colors.textSecondary }]}>IN</Text>
             <Text style={[styles.colHeader, styles.colData, { color: colors.textSecondary }]}>OUT</Text>
             <Text style={[styles.colHeader, styles.colData, { color: colors.textSecondary }]}>STOCK</Text>
-            <View style={styles.colAction} />
+            {canDownloadReport && <View style={styles.colAction} />}
           </View>
 
           {/* Table Data Rows */}
@@ -281,22 +286,24 @@ export default function ReportsScreen({ navigation }: any) {
                 {formatNumber(row.closingStock)}
               </Text>
 
-              <View style={styles.colAction}>
-                <TouchableOpacity
-                  style={[
-                    styles.shareBtn,
-                    { backgroundColor: colors.surfaceElevated },
-                  ]}
-                  onPress={() => handleRowShare(row)}
-                  activeOpacity={0.7}
-                >
-                  <MaterialCommunityIcons
-                    name={row.hasReport ? 'share-variant' : 'download'}
-                    size={16}
-                    color={row.hasReport ? colors.primary : colors.textSecondary}
-                  />
-                </TouchableOpacity>
-              </View>
+              {canDownloadReport && (
+                <View style={styles.colAction}>
+                  <TouchableOpacity
+                    style={[
+                      styles.shareBtn,
+                      { backgroundColor: colors.surfaceElevated },
+                    ]}
+                    onPress={() => handleRowShare(row)}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialCommunityIcons
+                      name={row.hasReport ? 'share-variant' : 'download'}
+                      size={16}
+                      color={row.hasReport ? colors.primary : colors.textSecondary}
+                    />
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           ))}
         </View>

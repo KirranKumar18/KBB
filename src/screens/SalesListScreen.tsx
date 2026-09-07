@@ -4,14 +4,14 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getSales, softDeleteSale } from '../../database/queries/salesQueries';
-import { getAllPreformTypes } from '../../database/queries/preformTypeQueries';
-import { SaleWithType, PreformType } from '../../types';
-import { formatDate } from '../../utils/dateHelpers';
-import { formatCurrency } from '../../utils/formatCurrency';
-import { EmptyState, ConfirmDialog } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getSales, softDeleteSale } from '../database/queries/salesQueries';
+import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
+import { SaleWithType, PreformType } from '../types';
+import { formatDate } from '../utils/dateHelpers';
+import { formatCurrency } from '../utils/formatCurrency';
+import { EmptyState, ConfirmDialog } from '../components';
 
 export default function SalesListScreen({ navigation }: any) {
   const db = useSQLiteContext();

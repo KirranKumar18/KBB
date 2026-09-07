@@ -3,27 +3,33 @@ import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { View, ActivityIndicator } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { useAuthStore } from '../store/useAuthStore';
 
 // Screens
-import DashboardScreen from '../screens/dashboard/DashboardScreen';
-import PurchaseListScreen from '../screens/purchases/PurchaseListScreen';
-import AddPurchaseScreen from '../screens/purchases/AddPurchaseScreen';
-import EditPurchaseScreen from '../screens/purchases/EditPurchaseScreen';
-import SalesListScreen from '../screens/sales/SalesListScreen';
-import AddSaleScreen from '../screens/sales/AddSaleScreen';
-import EditSaleScreen from '../screens/sales/EditSaleScreen';
-import StockAdjustmentScreen from '../screens/adjustments/StockAdjustmentScreen';
-import ReportsScreen from '../screens/reports/ReportsScreen';
-import SettingsScreen from '../screens/settings/SettingsScreen';
-import ManagePreformTypesScreen from '../screens/settings/ManagePreformTypesScreen';
-import ManageStorageScreen from '../screens/settings/ManageStorageScreen';
+import LoginScreen from '../screens/LoginScreen';
+import DashboardScreen from '../screens/DashboardScreen';
+import PurchaseListScreen from '../screens/PurchaseListScreen';
+import AddPurchaseScreen from '../screens/AddPurchaseScreen';
+import EditPurchaseScreen from '../screens/EditPurchaseScreen';
+import SalesListScreen from '../screens/SalesListScreen';
+import AddSaleScreen from '../screens/AddSaleScreen';
+import EditSaleScreen from '../screens/EditSaleScreen';
+import StockAdjustmentScreen from '../screens/StockAdjustmentScreen';
+import ReportsScreen from '../screens/ReportsScreen';
+import SettingsScreen from '../screens/SettingsScreen';
+import ManagePreformTypesScreen from '../screens/ManagePreformTypesScreen';
+import ManageStorageScreen from '../screens/ManageStorageScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
 function DashboardStack() {
   const { colors } = useTheme();
+  const { isBoss } = useAuthStore();
+  const allowPurchase = isBoss();
+
   return (
     <Stack.Navigator
       screenOptions={{
@@ -35,7 +41,9 @@ function DashboardStack() {
       }}
     >
       <Stack.Screen name="DashboardHome" component={DashboardScreen} options={{ title: 'Dashboard', headerShown: false }} />
-      <Stack.Screen name="AddPurchase" component={AddPurchaseScreen} options={{ title: 'Add Purchase', presentation: 'modal', headerShown: false }} />
+      {allowPurchase && (
+        <Stack.Screen name="AddPurchase" component={AddPurchaseScreen} options={{ title: 'Add Purchase', presentation: 'modal', headerShown: false }} />
+      )}
       <Stack.Screen name="AddSale" component={AddSaleScreen} options={{ title: 'Add Sale', presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="StockAdjustment" component={StockAdjustmentScreen} options={{ title: 'Stock Adjustment', presentation: 'modal' }} />
     </Stack.Navigator>
@@ -96,6 +104,9 @@ function ReportsStack() {
 
 function SettingsStack() {
   const { colors } = useTheme();
+  const { isBoss } = useAuthStore();
+  const bossRole = isBoss();
+
   return (
     <Stack.Navigator
       screenOptions={{
@@ -106,14 +117,23 @@ function SettingsStack() {
       }}
     >
       <Stack.Screen name="SettingsHome" component={SettingsScreen} options={{ title: 'Settings' }} />
-      <Stack.Screen name="ManagePreformTypes" component={ManagePreformTypesScreen} options={{ title: 'Preform Types' }} />
-      <Stack.Screen name="ManageStorage" component={ManageStorageScreen} options={{ title: 'Manage Storage' }} />
+      {bossRole && (
+        <>
+          <Stack.Screen name="ManagePreformTypes" component={ManagePreformTypesScreen} options={{ title: 'Preform Types' }} />
+          <Stack.Screen name="ManageStorage" component={ManageStorageScreen} options={{ title: 'Manage Storage' }} />
+        </>
+      )}
     </Stack.Navigator>
   );
 }
 
 export default function AppNavigator() {
   const { colors, isDark } = useTheme();
+  const { isAuthenticated, isLoading, restoreSession, isBoss } = useAuthStore();
+
+  React.useEffect(() => {
+    restoreSession();
+  }, []);
 
   const navTheme = isDark
     ? {
@@ -124,6 +144,20 @@ export default function AppNavigator() {
         ...DefaultTheme,
         colors: { ...DefaultTheme.colors, background: colors.background, card: colors.tabBar, text: colors.text, border: colors.tabBarBorder, primary: colors.primary },
       };
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginScreen />;
+  }
+
+  const showPurchasesTab = isBoss();
 
   return (
     <NavigationContainer theme={navTheme}>
@@ -156,15 +190,17 @@ export default function AppNavigator() {
             ),
           }}
         />
-        <Tab.Screen
-          name="Purchases"
-          component={PurchasesStack}
-          options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="package-down" size={size} color={color} />
-            ),
-          }}
-        />
+        {showPurchasesTab && (
+          <Tab.Screen
+            name="Purchases"
+            component={PurchasesStack}
+            options={{
+              tabBarIcon: ({ color, size }) => (
+                <MaterialCommunityIcons name="package-down" size={size} color={color} />
+              ),
+            }}
+          />
+        )}
         <Tab.Screen
           name="Sales"
           component={SalesStack}

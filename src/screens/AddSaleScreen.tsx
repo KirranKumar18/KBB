@@ -5,14 +5,15 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getAllPreformTypes } from '../../database/queries/preformTypeQueries';
-import { addBatchSales } from '../../database/queries/salesQueries';
-import { PreformType } from '../../types';
-import { getToday, formatDate } from '../../utils/dateHelpers';
-import { formatCurrency } from '../../utils/formatCurrency';
-import { AppHeader } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
+import { addBatchSales } from '../database/queries/salesQueries';
+import { getCurrentStock } from '../database/queries/inventoryQueries';
+import { PreformType } from '../types';
+import { getToday, formatDate } from '../utils/dateHelpers';
+import { formatCurrency } from '../utils/formatCurrency';
+import { AppHeader } from '../components';
 
 export default function AddSaleScreen({ navigation }: any) {
   const db = useSQLiteContext();
@@ -27,6 +28,8 @@ export default function AddSaleScreen({ navigation }: any) {
   const [date, setDate] = useState(getToday());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [availableStock, setAvailableStock] = useState<number | null>(null);
+  const [loadingStock, setLoadingStock] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -40,6 +43,26 @@ export default function AddSaleScreen({ navigation }: any) {
       }
     })();
   }, [db]);
+
+  // Fetch available stock whenever the selected type changes
+  useEffect(() => {
+    if (!selectedTypeId) {
+      setAvailableStock(null);
+      return;
+    }
+    (async () => {
+      setLoadingStock(true);
+      try {
+        const stock = await getCurrentStock(db, selectedTypeId);
+        setAvailableStock(stock);
+      } catch (err) {
+        console.error('Error fetching stock:', err);
+        setAvailableStock(null);
+      } finally {
+        setLoadingStock(false);
+      }
+    })();
+  }, [db, selectedTypeId]);
 
   const numQty = parseFloat(quantity) || 0;
   const numRate = parseFloat(rate) || 0;
@@ -62,6 +85,14 @@ export default function AddSaleScreen({ navigation }: any) {
     }
     if (numRate <= 0) {
       Alert.alert('Validation Error', 'Please enter a valid rate.');
+      return;
+    }
+    if (availableStock !== null && numQty > availableStock) {
+      const typeName = preformTypes.find(t => t.id === selectedTypeId)?.name || 'this item';
+      Alert.alert(
+        'Insufficient Stock',
+        `You only have ${availableStock} units of ${typeName} in stock. Cannot sell ${numQty} units.`
+      );
       return;
     }
 
@@ -112,9 +143,6 @@ export default function AddSaleScreen({ navigation }: any) {
         {/* Page Title */}
         <View style={styles.titleSection}>
           <Text style={[styles.pageTitle, { color: colors.text }]}>Add Sale</Text>
-          <Text style={[styles.pageSubtitle, { color: colors.textSecondary }]}>
-            Record outgoing bottle dispatch from ledger
-          </Text>
         </View>
 
         {/* Bottle Size Selection Chips */}
@@ -148,6 +176,23 @@ export default function AddSaleScreen({ navigation }: any) {
               );
             })}
           </ScrollView>
+          {/* Available stock indicator */}
+          {selectedTypeId > 0 && (
+            <View style={[styles.stockIndicator, {
+              backgroundColor: availableStock !== null && availableStock <= 0 ? colors.errorLight : colors.successLight,
+            }]}>
+              <MaterialCommunityIcons
+                name={availableStock !== null && availableStock <= 0 ? 'alert-circle-outline' : 'package-variant'}
+                size={14}
+                color={availableStock !== null && availableStock <= 0 ? colors.error : colors.success}
+              />
+              <Text style={[styles.stockIndicatorText, {
+                color: availableStock !== null && availableStock <= 0 ? colors.error : colors.success,
+              }]}>
+                {loadingStock ? 'Checking stock...' : availableStock !== null ? `${availableStock} units in stock` : 'Stock unavailable'}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Quantity Stepper */}
@@ -201,7 +246,6 @@ export default function AddSaleScreen({ navigation }: any) {
         <View style={[styles.totalCard, { borderTopColor: colors.borderLight }]}>
           <View>
             <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>Total</Text>
-            <Text style={[styles.totalSub, { color: colors.textTertiary }]}>Auto-calculated</Text>
           </View>
           <View style={styles.totalAmountRow}>
             <Text style={[styles.totalAmount, { color: colors.accent }]}>
@@ -315,6 +359,20 @@ const styles = StyleSheet.create({
   },
   sizeChipText: {
     fontSize: 14,
+    fontWeight: '600',
+  },
+  stockIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
+  },
+  stockIndicatorText: {
+    fontSize: 12,
     fontWeight: '600',
   },
   // Stepper Container

@@ -6,15 +6,16 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Path, Line } from 'react-native-svg';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getDashboardStockSummary } from '../../database/queries/inventoryQueries';
-import { getDailyPurchaseTotals } from '../../database/queries/purchaseQueries';
-import { getDailySaleTotals } from '../../database/queries/salesQueries';
-import { getSetting, setSetting } from '../../database/queries/settingsQueries';
-import { formatCurrency, formatCurrencyCompact, formatNumber } from '../../utils/formatCurrency';
-import { StockSummary } from '../../types';
-import { EmptyState, AppHeader } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { useAuthStore } from '../store/useAuthStore';
+import { getDashboardStockSummary } from '../database/queries/inventoryQueries';
+import { getDailyPurchaseTotals } from '../database/queries/purchaseQueries';
+import { getDailySaleTotals } from '../database/queries/salesQueries';
+import { getSetting, setSetting } from '../database/queries/settingsQueries';
+import { formatCurrency, formatCurrencyCompact, formatNumber } from '../utils/formatCurrency';
+import { StockSummary } from '../types';
+import { EmptyState, AppHeader } from '../components';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -30,6 +31,8 @@ export default function DashboardScreen({ navigation }: any) {
   const [essentialIds, setEssentialIds] = useState<number[] | null>(null);
   const [showEssentialsModal, setShowEssentialsModal] = useState(false);
   const [tempSelectedIds, setTempSelectedIds] = useState<number[]>([]);
+  const { isBoss } = useAuthStore();
+  const canPurchase = isBoss();
 
   const loadData = useCallback(async () => {
     try {
@@ -271,8 +274,8 @@ export default function DashboardScreen({ navigation }: any) {
                 ? "None of your selected essentials currently match. Tap 'ESSENTIALS' to adjust your selection."
                 : "Add your first purchase or sale to see live stock levels here."
             }
-            actionLabel={isEssentialsActive ? "Change Essentials" : "Add Purchase"}
-            onAction={isEssentialsActive ? handleOpenEssentials : () => navigation.navigate('AddPurchase')}
+            actionLabel={isEssentialsActive ? "Change Essentials" : (canPurchase ? "Add Purchase" : "Add Sale")}
+            onAction={isEssentialsActive ? handleOpenEssentials : () => navigation.navigate(canPurchase ? 'AddPurchase' : 'AddSale')}
           />
         ) : (
           <View style={styles.stockGrid}>
@@ -310,17 +313,19 @@ export default function DashboardScreen({ navigation }: any) {
 
         {/* Quick Actions (Stitch Button Pair) */}
         <View style={styles.quickActionsRow}>
-          <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: colors.primary }]}
-            onPress={() => navigation.navigate('AddPurchase')}
-            activeOpacity={0.85}
-          >
-            <MaterialCommunityIcons name="plus" size={18} color="#FFFFFF" />
-            <Text style={styles.actionBtnText}>ADD PURCHASE</Text>
-          </TouchableOpacity>
+          {canPurchase && (
+            <TouchableOpacity
+              style={[styles.actionBtn, { backgroundColor: colors.primary }]}
+              onPress={() => navigation.navigate('AddPurchase')}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="plus" size={18} color="#FFFFFF" />
+              <Text style={styles.actionBtnText}>ADD PURCHASE</Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: colors.accent }]}
+            style={[styles.actionBtn, { backgroundColor: colors.accent, flex: canPurchase ? 1 : undefined, width: canPurchase ? undefined : '100%' }]}
             onPress={() => navigation.navigate('AddSale')}
             activeOpacity={0.85}
           >

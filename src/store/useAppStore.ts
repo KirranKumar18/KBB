@@ -1,7 +1,13 @@
 import { create } from 'zustand';
+import { type SQLiteDatabase } from 'expo-sqlite';
 import { StockSummary, PreformType, TransactionFilter } from '../types';
+import { syncWithCloud } from '../services/syncService';
 
 interface AppState {
+  // DB instance for background cloud sync
+  db: SQLiteDatabase | null;
+  setDb: (db: SQLiteDatabase) => void;
+
   // Dashboard data
   stockSummaries: StockSummary[];
   setStockSummaries: (summaries: StockSummary[]) => void;
@@ -36,7 +42,10 @@ const defaultFilter: TransactionFilter = {
   searchText: '',
 };
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
+  db: null,
+  setDb: (database) => set({ db: database }),
+
   stockSummaries: [],
   setStockSummaries: (summaries) => set({ stockSummaries: summaries }),
 
@@ -44,7 +53,13 @@ export const useAppStore = create<AppState>((set) => ({
   setPreformTypes: (types) => set({ preformTypes: types }),
 
   refreshKey: 0,
-  triggerRefresh: () => set((state) => ({ refreshKey: state.refreshKey + 1 })),
+  triggerRefresh: () => {
+    set((state) => ({ refreshKey: state.refreshKey + 1 }));
+    const db = get().db;
+    if (db) {
+      syncWithCloud(db).catch(() => {});
+    }
+  },
 
   purchaseFilter: { ...defaultFilter },
   setPurchaseFilter: (filter) =>

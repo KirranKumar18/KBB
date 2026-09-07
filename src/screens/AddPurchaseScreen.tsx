@@ -13,22 +13,22 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getAllPreformTypes } from '../../database/queries/preformTypeQueries';
-import { addBatchPurchases } from '../../database/queries/purchaseQueries';
-import { ensureRawMaterialsSeeded } from '../../database/migrations';
-import { PreformType } from '../../types';
-import { getToday, formatDate } from '../../utils/dateHelpers';
-import { formatCurrency } from '../../utils/formatCurrency';
-import { AppHeader, ItemSelectModal } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
+import { addBatchPurchases } from '../database/queries/purchaseQueries';
+import { ensureRawMaterialsSeeded } from '../database/migrations';
+import { PreformType } from '../types';
+import { getToday, formatDate } from '../utils/dateHelpers';
+import { formatCurrency } from '../utils/formatCurrency';
+import { AppHeader, ItemSelectModal } from '../components';
 import {
   RAW_MATERIALS,
   RawMaterialDefinition,
   formatVariantDbName,
   getVarietyWeightInGrams,
   calculatePreformCount,
-} from '../../constants/rawMaterials';
+} from '../constants/rawMaterials';
 
 export default function AddPurchaseScreen({ navigation }: any) {
   const db = useSQLiteContext();
@@ -45,11 +45,11 @@ export default function AddPurchaseScreen({ navigation }: any) {
   const [rateBasis, setRateBasis] = useState<'unit' | 'hundred'>('unit');
 
   // Dedicated Preform Bulk Purchase state:
-  // Preforms are purchased in bulk (e.g. 1000 kg). Dividing bulk weight by variety weight (e.g. 10g) yields count (100,000 pcs).
-  // The final rate is the unit rate per piece (₹/pc).
+  // Preforms are purchased in bulk by weight (e.g. 1000 kg at ₹178/kg).
+  // Rate is per kg. Per-piece rate is derived for inventory storage.
   const [preformBulkKg, setPreformBulkKg] = useState<string>('1000');
-  const [preformFinalRate, setPreformFinalRate] = useState<string>('1.25');
-  const [preformTotalAmount, setPreformTotalAmount] = useState<string>('125000');
+  const [preformRatePerKg, setPreformRatePerKg] = useState<string>('178');
+  const [preformTotalAmount, setPreformTotalAmount] = useState<string>('178000');
   const [preformRateInputMode, setPreformRateInputMode] = useState<'rate' | 'total'>('rate');
 
   const [supplier, setSupplier] = useState('');
@@ -75,8 +75,10 @@ export default function AddPurchaseScreen({ navigation }: any) {
   const preformVarietyWeight = isPreform ? getVarietyWeightInGrams(selectedVariety) : 0;
   const numPreformBulkKg = parseFloat(preformBulkKg) || 0;
   const preformCount = isPreform ? calculatePreformCount(numPreformBulkKg, preformVarietyWeight) : 0;
-  const numPreformFinalRate = parseFloat(preformFinalRate) || 0;
-  const preformTotal = preformCount * numPreformFinalRate;
+  const numPreformRatePerKg = parseFloat(preformRatePerKg) || 0;
+  const preformTotal = numPreformBulkKg * numPreformRatePerKg;
+  // Derive per-piece rate for inventory storage: (ratePerKg * varietyWeightG) / 1000
+  const preformPerPieceRate = preformVarietyWeight > 0 ? (numPreformRatePerKg * preformVarietyWeight) / 1000 : 0;
 
   // General raw materials calculations
   const numQty = parseFloat(quantity) || 0;
@@ -86,7 +88,7 @@ export default function AddPurchaseScreen({ navigation }: any) {
 
   // Effective values for current transaction
   const effectiveQuantity = isPreform ? preformCount : numQty;
-  const effectiveRate = isPreform ? numPreformFinalRate : effectiveUnitRate;
+  const effectiveRate = isPreform ? preformPerPieceRate : effectiveUnitRate;
   const totalAmount = isPreform ? preformTotal : generalTotalAmount;
 
   // Step preform bulk weight in kg
@@ -94,16 +96,15 @@ export default function AddPurchaseScreen({ navigation }: any) {
     const current = parseFloat(preformBulkKg) || 0;
     const next = Math.max(0, current + delta);
     setPreformBulkKg(next.toString());
-    const newCount = calculatePreformCount(next, preformVarietyWeight);
     if (preformRateInputMode === 'total') {
       const currentTotal = parseFloat(preformTotalAmount) || 0;
-      if (newCount > 0 && currentTotal > 0) {
-        setPreformFinalRate((currentTotal / newCount).toFixed(4));
+      if (next > 0 && currentTotal > 0) {
+        setPreformRatePerKg((currentTotal / next).toFixed(2));
       }
     } else {
-      const currentRate = parseFloat(preformFinalRate) || 0;
-      if (newCount > 0 && currentRate > 0) {
-        setPreformTotalAmount((newCount * currentRate).toFixed(2));
+      const currentRate = parseFloat(preformRatePerKg) || 0;
+      if (next > 0 && currentRate > 0) {
+        setPreformTotalAmount((next * currentRate).toFixed(2));
       }
     }
   };
@@ -111,25 +112,24 @@ export default function AddPurchaseScreen({ navigation }: any) {
   const handlePreformBulkKgChange = (text: string) => {
     setPreformBulkKg(text);
     const kg = parseFloat(text) || 0;
-    const newCount = calculatePreformCount(kg, preformVarietyWeight);
     if (preformRateInputMode === 'total') {
       const currentTotal = parseFloat(preformTotalAmount) || 0;
-      if (newCount > 0 && currentTotal > 0) {
-        setPreformFinalRate((currentTotal / newCount).toFixed(4));
+      if (kg > 0 && currentTotal > 0) {
+        setPreformRatePerKg((currentTotal / kg).toFixed(2));
       }
     } else {
-      const currentRate = parseFloat(preformFinalRate) || 0;
-      if (newCount > 0 && currentRate > 0) {
-        setPreformTotalAmount((newCount * currentRate).toFixed(2));
+      const currentRate = parseFloat(preformRatePerKg) || 0;
+      if (kg > 0 && currentRate > 0) {
+        setPreformTotalAmount((kg * currentRate).toFixed(2));
       }
     }
   };
 
   const handlePreformRateChange = (val: string) => {
-    setPreformFinalRate(val);
+    setPreformRatePerKg(val);
     const r = parseFloat(val) || 0;
-    if (preformCount > 0 && r > 0) {
-      setPreformTotalAmount((preformCount * r).toFixed(2));
+    if (numPreformBulkKg > 0 && r > 0) {
+      setPreformTotalAmount((numPreformBulkKg * r).toFixed(2));
     } else {
       setPreformTotalAmount('');
     }
@@ -138,29 +138,22 @@ export default function AddPurchaseScreen({ navigation }: any) {
   const handlePreformTotalChange = (val: string) => {
     setPreformTotalAmount(val);
     const t = parseFloat(val) || 0;
-    if (preformCount > 0 && t > 0) {
-      setPreformFinalRate((t / preformCount).toFixed(4));
+    if (numPreformBulkKg > 0 && t > 0) {
+      setPreformRatePerKg((t / numPreformBulkKg).toFixed(2));
     } else {
-      setPreformFinalRate('');
+      setPreformRatePerKg('');
     }
   };
 
   // Variety selection
   const handleSelectVariety = (variety: string) => {
     setSelectedVariety(variety);
+    // Rate per kg doesn't change when variety changes, only the piece count changes
+    // Total stays the same since it's kg × rate/kg
     if (isPreform) {
-      const vGrams = getVarietyWeightInGrams(variety);
-      const newCount = calculatePreformCount(numPreformBulkKg, vGrams);
-      if (preformRateInputMode === 'total') {
-        const currentTotal = parseFloat(preformTotalAmount) || 0;
-        if (newCount > 0 && currentTotal > 0) {
-          setPreformFinalRate((currentTotal / newCount).toFixed(4));
-        }
-      } else {
-        const currentRate = parseFloat(preformFinalRate) || 0;
-        if (newCount > 0 && currentRate > 0) {
-          setPreformTotalAmount((newCount * currentRate).toFixed(2));
-        }
+      const currentRate = parseFloat(preformRatePerKg) || 0;
+      if (numPreformBulkKg > 0 && currentRate > 0) {
+        setPreformTotalAmount((numPreformBulkKg * currentRate).toFixed(2));
       }
     }
   };
@@ -171,10 +164,8 @@ export default function AddPurchaseScreen({ navigation }: any) {
     setSelectedVariety(material.varieties[0]);
     if (material.id === 'preform') {
       setPreformBulkKg('1000');
-      setPreformFinalRate('1.25');
-      const vGrams = getVarietyWeightInGrams(material.varieties[0]);
-      const cnt = calculatePreformCount(1000, vGrams);
-      setPreformTotalAmount((cnt * 1.25).toFixed(2));
+      setPreformRatePerKg('178');
+      setPreformTotalAmount('178000');
       setPreformRateInputMode('rate');
     } else if (material.unit === 'Nos') {
       setQuantity('1000');
@@ -208,8 +199,8 @@ export default function AddPurchaseScreen({ navigation }: any) {
         Alert.alert('Validation Error', 'Calculated piece count must be greater than 0.');
         return;
       }
-      if (numPreformFinalRate <= 0) {
-        Alert.alert('Validation Error', 'Please enter a valid final rate per piece.');
+      if (numPreformRatePerKg <= 0) {
+        Alert.alert('Validation Error', 'Please enter a valid rate per kg.');
         return;
       }
     } else {
@@ -309,9 +300,6 @@ export default function AddPurchaseScreen({ navigation }: any) {
         {/* Page Title */}
         <View style={styles.titleSection}>
           <Text style={[styles.pageTitle, { color: colors.text }]}>Add Purchase</Text>
-          <Text style={[styles.pageSubtitle, { color: colors.textSecondary }]}>
-            Record incoming raw material stock to ledger
-          </Text>
         </View>
 
         {/* 1. Item <select> Dropdown */}
@@ -326,9 +314,6 @@ export default function AddPurchaseScreen({ navigation }: any) {
           <View style={styles.sectionHeaderRow}>
             <Text style={[styles.fieldLabel, { color: colors.text }]}>
               2. Variety / Specification
-            </Text>
-            <Text style={[styles.fieldHelper, { color: colors.textTertiary }]}>
-              {selectedMaterial.hasMultipleVarieties ? 'Select specification' : 'Single variety'}
             </Text>
           </View>
 
@@ -389,9 +374,6 @@ export default function AddPurchaseScreen({ navigation }: any) {
                 <Text style={[styles.singleVarietyTitle, { color: colors.text }]}>
                   Standard Variety
                 </Text>
-                <Text style={[styles.singleVarietySub, { color: colors.textSecondary }]}>
-                  {selectedMaterial.name} has only one standard specification
-                </Text>
               </View>
             </View>
           )}
@@ -406,12 +388,6 @@ export default function AddPurchaseScreen({ navigation }: any) {
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>
                   3. Bulk Purchase Weight (Kg)
                 </Text>
-                <View style={[styles.infoPill, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
-                  <MaterialCommunityIcons name="scale" size={13} color={colors.primary} />
-                  <Text style={[styles.infoPillText, { color: colors.primary }]}>
-                    Variety: {selectedVariety}
-                  </Text>
-                </View>
               </View>
 
               <View
@@ -509,11 +485,6 @@ export default function AddPurchaseScreen({ navigation }: any) {
                     CALCULATED PIECE COUNT
                   </Text>
                 </View>
-                <View style={[styles.preformFormulaTag, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-                  <Text style={[styles.preformFormulaText, { color: colors.textSecondary }]}>
-                    ({numPreformBulkKg.toLocaleString()} kg × 1,000) ÷ {preformVarietyWeight}g
-                  </Text>
-                </View>
               </View>
 
               <View style={styles.preformCountBody}>
@@ -521,13 +492,9 @@ export default function AddPurchaseScreen({ navigation }: any) {
                   {preformCount.toLocaleString()}
                 </Text>
                 <Text style={[styles.preformCountUnitLabel, { color: colors.primary }]}>
-                  Pieces (Nos)
+                  Pieces
                 </Text>
               </View>
-
-              <Text style={[styles.preformCountExplanation, { color: colors.textSecondary }]}>
-                Bulk {numPreformBulkKg.toLocaleString()} kg divided by {preformVarietyWeight}g variety weight = <Text style={{ fontWeight: '700', color: colors.text }}>{preformCount.toLocaleString()} preform pieces</Text> to credit to inventory.
-              </Text>
             </View>
 
             {/* 5. Final Rate (₹ per piece) */}
@@ -536,9 +503,6 @@ export default function AddPurchaseScreen({ navigation }: any) {
                 <View>
                   <Text style={[styles.fieldLabel, { color: colors.text }]}>
                     4. Final Rate
-                  </Text>
-                  <Text style={[styles.fieldSubLabel, { color: colors.textTertiary }]}>
-                    Cost per piece (Rate per kg is not required)
                   </Text>
                 </View>
 
@@ -560,7 +524,7 @@ export default function AddPurchaseScreen({ navigation }: any) {
                         { color: preformRateInputMode === 'rate' ? '#FFFFFF' : colors.textSecondary },
                       ]}
                     >
-                      Rate / Piece
+                      Rate / Kg
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -591,13 +555,13 @@ export default function AddPurchaseScreen({ navigation }: any) {
                   <TextInput
                     style={[styles.textInput, { color: colors.text }]}
                     keyboardType="decimal-pad"
-                    value={preformFinalRate}
+                    value={preformRatePerKg}
                     onChangeText={handlePreformRateChange}
-                    placeholder="1.25"
+                    placeholder="178"
                     placeholderTextColor={colors.textTertiary}
                   />
                   <Text style={[styles.rateUnitSuffix, { color: colors.textTertiary }]}>
-                    / piece
+                    / kg
                   </Text>
                 </View>
               ) : (
@@ -617,21 +581,14 @@ export default function AddPurchaseScreen({ navigation }: any) {
                 </View>
               )}
 
-              {/* Sub-info showing sync between rate and total */}
               <View style={styles.rateSyncInfoRow}>
                 {preformRateInputMode === 'rate' ? (
                   <Text style={[styles.rateSyncInfoText, { color: colors.textSecondary }]}>
-                    Total Bill: <Text style={{ fontWeight: '700', color: colors.primary }}>{formatCurrency(preformTotal)}</Text>
+                    Total: <Text style={{ fontWeight: '700', color: colors.primary }}>{formatCurrency(preformTotal)}</Text>
                   </Text>
                 ) : (
                   <Text style={[styles.rateSyncInfoText, { color: colors.textSecondary }]}>
-                    Final Rate: <Text style={{ fontWeight: '700', color: colors.primary }}>₹{numPreformFinalRate.toFixed(4)}</Text> / piece
-                  </Text>
-                )}
-
-                {preformVarietyWeight > 0 && numPreformFinalRate > 0 && (
-                  <Text style={[styles.rateEquivalentText, { color: colors.textTertiary }]}>
-                    (₹{(numPreformFinalRate * (1000 / preformVarietyWeight)).toFixed(2)}/kg equiv)
+                    Rate: <Text style={{ fontWeight: '700', color: colors.primary }}>₹{numPreformRatePerKg.toFixed(2)}</Text>/kg
                   </Text>
                 )}
               </View>
@@ -815,26 +772,10 @@ export default function AddPurchaseScreen({ navigation }: any) {
           </View>
 
           <View style={styles.calcRow}>
-            <Text style={[styles.calcFormula, { color: colors.textSecondary }]}>
-              {isPreform
-                ? `${preformCount.toLocaleString()} pcs × ₹${numPreformFinalRate.toFixed(2)} =`
-                : rateBasis === 'hundred'
-                ? `${quantity || 0} / 100 × ₹${numRate.toFixed(2)} =`
-                : `${quantity || 0} ${selectedMaterial.unit} × ₹${numRate.toFixed(2)} =`}
-            </Text>
             <Text style={[styles.calcTotal, { color: colors.primary }]}>
               {formatCurrency(totalAmount)}
             </Text>
           </View>
-
-          {isPreform && preformCount > 0 && (
-            <View style={[styles.stockCreditPill, { backgroundColor: colors.primaryLight + '15', borderColor: colors.primaryLight + '35' }]}>
-              <MaterialCommunityIcons name="check-circle-outline" size={15} color={colors.primary} />
-              <Text style={[styles.stockCreditText, { color: colors.primary }]}>
-                +{preformCount.toLocaleString()} Nos will be added to {formatVariantDbName(selectedMaterial, selectedVariety)} stock
-              </Text>
-            </View>
-          )}
         </View>
 
         {/* ── Transaction Details (Date, Supplier, Notes) ── */}

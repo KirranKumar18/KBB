@@ -4,14 +4,14 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../../theme/ThemeContext';
-import { useAppStore } from '../../store/useAppStore';
-import { getPurchases, softDeletePurchase } from '../../database/queries/purchaseQueries';
-import { getAllPreformTypes } from '../../database/queries/preformTypeQueries';
-import { PurchaseWithType, PreformType } from '../../types';
-import { formatDate } from '../../utils/dateHelpers';
-import { formatCurrency } from '../../utils/formatCurrency';
-import { EmptyState, ConfirmDialog } from '../../components';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { getPurchases, softDeletePurchase } from '../database/queries/purchaseQueries';
+import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
+import { PurchaseWithType, PreformType } from '../types';
+import { formatDate } from '../utils/dateHelpers';
+import { formatCurrency } from '../utils/formatCurrency';
+import { EmptyState, ConfirmDialog } from '../components';
 
 export default function PurchaseListScreen({ navigation }: any) {
   const db = useSQLiteContext();

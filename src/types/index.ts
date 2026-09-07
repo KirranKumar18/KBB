@@ -59,6 +59,17 @@ export interface Setting {
   value: string;
 }
 
+// ─── Auth & Role Types ──────────────────────────────────────────────
+
+export type UserRole = 'boss' | 'manager';
+
+export interface AppUser {
+  id: string;
+  email: string;
+  name?: string;
+  role: UserRole;
+}
+
 // ─── Computed / View Types ──────────────────────────────────────────
 
 export interface StockSummary {
