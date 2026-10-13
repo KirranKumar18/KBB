@@ -12,8 +12,9 @@ import { addBatchSales } from '../database/queries/salesQueries';
 import { getCurrentStock } from '../database/queries/inventoryQueries';
 import { PreformType } from '../types';
 import { getToday, formatDate } from '../utils/dateHelpers';
-import { formatCurrency } from '../utils/formatCurrency';
+import { formatCurrency, formatNumber } from '../utils/formatCurrency';
 import { AppHeader } from '../components';
+import { getCaseProductConfig } from '../constants/cases';
 
 export default function AddSaleScreen({ navigation }: any) {
   const db = useSQLiteContext();
@@ -189,7 +190,15 @@ export default function AddSaleScreen({ navigation }: any) {
               <Text style={[styles.stockIndicatorText, {
                 color: availableStock !== null && availableStock <= 0 ? colors.error : colors.success,
               }]}>
-                {loadingStock ? 'Checking stock...' : availableStock !== null ? `${availableStock} units in stock` : 'Stock unavailable'}
+                {loadingStock ? 'Checking stock...' : availableStock !== null ? (() => {
+                  const selType = preformTypes.find(t => t.id === selectedTypeId);
+                  const cfg = selType ? getCaseProductConfig(selType.name) : undefined;
+                  if (cfg) {
+                    const cases = Math.floor(availableStock / cfg.bottlesPerCase);
+                    return `${formatNumber(cases)} cases in stock`;
+                  }
+                  return `${formatNumber(availableStock)} units in stock`;
+                })() : 'Stock unavailable'}
               </Text>
             </View>
           )}
@@ -230,7 +239,7 @@ export default function AddSaleScreen({ navigation }: any) {
         <View style={styles.formGroup}>
           <Text style={[styles.fieldLabel, { color: colors.text }]}>Rate (per unit)</Text>
           <View style={[styles.inputBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.currencyPrefix, { color: colors.textSecondary }]}>$</Text>
+            <Text style={[styles.currencyPrefix, { color: colors.textSecondary }]}>₹</Text>
             <TextInput
               style={[styles.textInput, { color: colors.text }]}
               keyboardType="decimal-pad"

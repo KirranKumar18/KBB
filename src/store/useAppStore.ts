@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { StockSummary, PreformType, TransactionFilter } from '../types';
-import { syncWithCloud } from '../services/syncService';
 
 interface AppState {
   // DB instance for background cloud sync
@@ -57,7 +56,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ refreshKey: state.refreshKey + 1 }));
     const db = get().db;
     if (db) {
-      syncWithCloud(db).catch(() => {});
+      import('../services/syncService')
+        .then(({ syncWithCloud }) => {
+          syncWithCloud(db).catch(() => {});
+        })
+        .catch(() => {});
     }
   },
 

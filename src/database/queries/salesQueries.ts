@@ -185,6 +185,26 @@ export async function getDailySaleTotals(
   );
 }
 
+export async function getDailySalesByProduct(
+  db: SQLiteDatabase,
+  days: number = 30
+): Promise<{ date: string; preform_type_id: number; preform_name: string; total: number; revenue: number }[]> {
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+  const startStr = startDate.toISOString().split('T')[0];
+
+  return await db.getAllAsync<{ date: string; preform_type_id: number; preform_name: string; total: number; revenue: number }>(
+    `SELECT s.date, s.preform_type_id, pt.name as preform_name, 
+            SUM(s.quantity) as total, SUM(s.quantity * s.rate) as revenue
+     FROM sales s
+     JOIN preform_types pt ON s.preform_type_id = pt.id
+     WHERE s.deleted_at IS NULL AND s.date >= ?
+     GROUP BY s.date, s.preform_type_id
+     ORDER BY s.date ASC`,
+    [startStr]
+  );
+}
+
 export async function getAvgSaleRate(
   db: SQLiteDatabase,
   preformTypeId: number,

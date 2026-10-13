@@ -46,6 +46,28 @@ export interface StockAdjustment {
   created_at: string;
 }
 
+export interface CaseConversion {
+  id: number;
+  bottle_type_id: number;
+  bottle_name: string;
+  cases_quantity: number;
+  bottles_per_case: number;
+  total_bottles: number;
+  preform_type_id: number | null;
+  preform_name: string;
+  preform_quantity: number;
+  cap_type_id: number | null;
+  cap_name: string;
+  cap_quantity: number;
+  label_type_id: number | null;
+  label_name: string | null;
+  label_quantity: number;
+  date: string;
+  notes: string;
+  created_at: string;
+  deleted_at: string | null;
+}
+
 export interface MonthlyReport {
   id: number;
   month: number;
@@ -75,6 +97,7 @@ export interface AppUser {
 export interface StockSummary {
   preform_type_id: number;
   preform_name: string;
+  unit_label?: string;
   current_stock: number;
   month_purchases: number;
   month_sales: number;

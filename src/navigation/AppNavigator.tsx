@@ -3,7 +3,8 @@ import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, Platform, TouchableOpacity, Easing } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuthStore } from '../store/useAuthStore';
 
@@ -19,11 +20,48 @@ import EditSaleScreen from '../screens/EditSaleScreen';
 import StockAdjustmentScreen from '../screens/StockAdjustmentScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import CasesScreen from '../screens/CasesScreen';
+import AddCaseScreen from '../screens/AddCaseScreen';
 import ManagePreformTypesScreen from '../screens/ManagePreformTypesScreen';
 import ManageStorageScreen from '../screens/ManageStorageScreen';
 
+import SwipeTabWrapper from '../components/SwipeTabWrapper';
+
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+const RootStack = createNativeStackNavigator();
+
+function DashboardScreenWithSwipe(props: any) {
+  return (
+    <SwipeTabWrapper currentTab="Dashboard" navigation={props.navigation}>
+      <DashboardScreen {...props} />
+    </SwipeTabWrapper>
+  );
+}
+
+function PurchasesScreenWithSwipe(props: any) {
+  return (
+    <SwipeTabWrapper currentTab="Purchases" navigation={props.navigation}>
+      <PurchaseListScreen {...props} />
+    </SwipeTabWrapper>
+  );
+}
+
+function SalesScreenWithSwipe(props: any) {
+  return (
+    <SwipeTabWrapper currentTab="Sales" navigation={props.navigation}>
+      <SalesListScreen {...props} />
+    </SwipeTabWrapper>
+  );
+}
+
+function ReportsScreenWithSwipe(props: any) {
+  return (
+    <SwipeTabWrapper currentTab="Reports" navigation={props.navigation}>
+      <ReportsScreen {...props} />
+    </SwipeTabWrapper>
+  );
+}
 
 function DashboardStack() {
   const { colors } = useTheme();
@@ -40,7 +78,7 @@ function DashboardStack() {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Stack.Screen name="DashboardHome" component={DashboardScreen} options={{ title: 'Dashboard', headerShown: false }} />
+      <Stack.Screen name="DashboardHome" component={DashboardScreenWithSwipe} options={{ title: 'Dashboard', headerShown: false }} />
       {allowPurchase && (
         <Stack.Screen name="AddPurchase" component={AddPurchaseScreen} options={{ title: 'Add Purchase', presentation: 'modal', headerShown: false }} />
       )}
@@ -61,7 +99,7 @@ function PurchasesStack() {
         headerShadowVisible: false,
       }}
     >
-      <Stack.Screen name="PurchaseList" component={PurchaseListScreen} options={{ title: 'Purchases' }} />
+      <Stack.Screen name="PurchaseList" component={PurchasesScreenWithSwipe} options={{ title: 'Purchases' }} />
       <Stack.Screen name="AddPurchase" component={AddPurchaseScreen} options={{ title: 'Add Purchase', presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="EditPurchase" component={EditPurchaseScreen} options={{ title: 'Edit Purchase' }} />
     </Stack.Navigator>
@@ -79,7 +117,7 @@ function SalesStack() {
         headerShadowVisible: false,
       }}
     >
-      <Stack.Screen name="SalesList" component={SalesListScreen} options={{ title: 'Sales' }} />
+      <Stack.Screen name="SalesList" component={SalesScreenWithSwipe} options={{ title: 'Sales' }} />
       <Stack.Screen name="AddSale" component={AddSaleScreen} options={{ title: 'Add Sale', presentation: 'modal', headerShown: false }} />
       <Stack.Screen name="EditSale" component={EditSaleScreen} options={{ title: 'Edit Sale' }} />
     </Stack.Navigator>
@@ -97,7 +135,40 @@ function ReportsStack() {
         headerShadowVisible: false,
       }}
     >
-      <Stack.Screen name="ReportsHome" component={ReportsScreen} options={{ title: 'Reports', headerShown: false }} />
+      <Stack.Screen name="ReportsHome" component={ReportsScreenWithSwipe} options={{ title: 'Reports', headerShown: false }} />
+    </Stack.Navigator>
+  );
+}
+
+function CasesScreenWithSwipe(props: any) {
+  return (
+    <SwipeTabWrapper currentTab="Cases" navigation={props.navigation}>
+      <CasesScreen {...props} />
+    </SwipeTabWrapper>
+  );
+}
+
+function CasesStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.surface },
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontWeight: '700' },
+        headerShadowVisible: false,
+      }}
+    >
+      <Stack.Screen
+        name="CasesHome"
+        component={CasesScreenWithSwipe}
+        options={{ title: 'Cases', headerShown: false }}
+      />
+      <Stack.Screen
+        name="AddCase"
+        component={AddCaseScreen}
+        options={{ title: 'Convert Cases', presentation: 'modal', headerShown: false }}
+      />
     </Stack.Navigator>
   );
 }
@@ -116,7 +187,21 @@ function SettingsStack() {
         headerShadowVisible: false,
       }}
     >
-      <Stack.Screen name="SettingsHome" component={SettingsScreen} options={{ title: 'Settings' }} />
+      <Stack.Screen
+        name="SettingsHome"
+        component={SettingsScreen}
+        options={({ navigation }) => ({
+          title: 'Settings',
+          headerLeft: () => (
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={{ marginRight: 16, padding: 4 }}
+            >
+              <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
+            </TouchableOpacity>
+          ),
+        })}
+      />
       {bossRole && (
         <>
           <Stack.Screen name="ManagePreformTypes" component={ManagePreformTypesScreen} options={{ title: 'Preform Types' }} />
@@ -127,9 +212,117 @@ function SettingsStack() {
   );
 }
 
+function MainTabs() {
+  const { colors } = useTheme();
+  const { isBoss } = useAuthStore();
+  const insets = useSafeAreaInsets();
+  const showPurchasesTab = isBoss();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 10);
+  const tabBarHeight = 64 + bottomInset;
+
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        animation: 'shift',
+        transitionSpec: {
+          animation: 'timing',
+          config: {
+            duration: 240,
+            easing: Easing.out(Easing.cubic),
+          },
+        },
+        sceneStyleInterpolator: ({ current }) => ({
+          sceneStyle: {
+            opacity: current.progress.interpolate({
+              inputRange: [-1, -0.6, 0, 0.6, 1],
+              outputRange: [0, 0.45, 1, 0.45, 0],
+            }),
+            transform: [
+              {
+                translateX: current.progress.interpolate({
+                  inputRange: [-1, 0, 1],
+                  outputRange: [-90, 0, 90],
+                }),
+              },
+            ],
+          },
+        }),
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textTertiary,
+        tabBarStyle: {
+          backgroundColor: colors.tabBar,
+          borderTopColor: colors.tabBarBorder,
+          borderTopWidth: 1,
+          height: tabBarHeight,
+          paddingTop: 8,
+          paddingBottom: bottomInset,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '700',
+          letterSpacing: 0.3,
+          marginBottom: Platform.OS === 'android' ? 4 : 2,
+        },
+        tabBarIconStyle: {
+          marginTop: 2,
+        },
+      }}
+    >
+      <Tab.Screen
+        name="Dashboard"
+        component={DashboardStack}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="view-dashboard" size={size} color={color} />
+          ),
+        }}
+      />
+      {showPurchasesTab && (
+        <Tab.Screen
+          name="Purchases"
+          component={PurchasesStack}
+          options={{
+            tabBarIcon: ({ color, size }) => (
+              <MaterialCommunityIcons name="package-down" size={size} color={color} />
+            ),
+          }}
+        />
+      )}
+      <Tab.Screen
+        name="Cases"
+        component={CasesStack}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="archive-arrow-down-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Sales"
+        component={SalesStack}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="package-up" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Reports"
+        component={ReportsStack}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="file-chart" size={size} color={color} />
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
 export default function AppNavigator() {
   const { colors, isDark } = useTheme();
-  const { isAuthenticated, isLoading, restoreSession, isBoss } = useAuthStore();
+  const { isAuthenticated, isLoading, restoreSession } = useAuthStore();
 
   React.useEffect(() => {
     restoreSession();
@@ -157,78 +350,16 @@ export default function AppNavigator() {
     return <LoginScreen />;
   }
 
-  const showPurchasesTab = isBoss();
-
   return (
     <NavigationContainer theme={navTheme}>
-      <Tab.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.primary,
-          tabBarInactiveTintColor: colors.textTertiary,
-          tabBarStyle: {
-            backgroundColor: colors.tabBar,
-            borderTopColor: colors.tabBarBorder,
-            borderTopWidth: 1,
-            height: 64,
-            paddingTop: 6,
-            paddingBottom: 8,
-          },
-          tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: '700',
-            letterSpacing: 0.3,
-          },
-        }}
-      >
-        <Tab.Screen
-          name="Dashboard"
-          component={DashboardStack}
-          options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="view-dashboard" size={size} color={color} />
-            ),
-          }}
-        />
-        {showPurchasesTab && (
-          <Tab.Screen
-            name="Purchases"
-            component={PurchasesStack}
-            options={{
-              tabBarIcon: ({ color, size }) => (
-                <MaterialCommunityIcons name="package-down" size={size} color={color} />
-              ),
-            }}
-          />
-        )}
-        <Tab.Screen
-          name="Sales"
-          component={SalesStack}
-          options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="package-up" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tab.Screen
-          name="Reports"
-          component={ReportsStack}
-          options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="file-chart" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tab.Screen
+      <RootStack.Navigator screenOptions={{ headerShown: false }}>
+        <RootStack.Screen name="MainTabs" component={MainTabs} />
+        <RootStack.Screen
           name="Settings"
           component={SettingsStack}
-          options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="cog" size={size} color={color} />
-            ),
-          }}
+          options={{ presentation: 'card', headerShown: false }}
         />
-      </Tab.Navigator>
+      </RootStack.Navigator>
     </NavigationContainer>
   );
 }

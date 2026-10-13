@@ -1,84 +1,120 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Dimensions,
-  Modal, TouchableWithoutFeedback,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import Svg, { Path, Line } from 'react-native-svg';
+import Svg, { Path, Line, Circle, G } from 'react-native-svg';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { getDashboardStockSummary } from '../database/queries/inventoryQueries';
-import { getDailyPurchaseTotals } from '../database/queries/purchaseQueries';
-import { getDailySaleTotals } from '../database/queries/salesQueries';
+import { getDailySalesByProduct } from '../database/queries/salesQueries';
 import { getSetting, setSetting } from '../database/queries/settingsQueries';
-import { formatCurrency, formatCurrencyCompact, formatNumber } from '../utils/formatCurrency';
-import { StockSummary } from '../types';
+import { formatCurrency, formatNumber } from '../utils/formatCurrency';
+
 import { EmptyState, AppHeader } from '../components';
+import { getCaseProductConfig, CASE_PRODUCTS } from '../constants/cases';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+type StockFilterTab = 'products' | 'raw_material';
+
+const PRODUCT_ORDER_KEYS: { [key: string]: number } = {
+  '300ml': 1,
+  '500ml': 2,
+  '1ltr': 3,
+  '2ltr': 4,
+};
+
+// Chart line colors for each product
+const PRODUCT_LINE_COLORS: { [key: string]: string } = {
+  '300ml': '#EA580C',
+  '500ml': '#0284C7',
+  '1ltr': '#0D9488',
+  '2ltr': '#7C3AED',
+};
+
+interface ProductSalesData {
+  key: string;
+  displayName: string;
+  color: string;
+  // Each entry: { date, casesSold, revenue }
+  dailyData: { date: string; cases: number; revenue: number }[];
+}
 
 export default function DashboardScreen({ navigation }: any) {
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { stockSummaries, setStockSummaries, refreshKey } = useAppStore();
   const [refreshing, setRefreshing] = useState(false);
-  const [trendPoints, setTrendPoints] = useState<number[]>([]);
-  const [trendDates, setTrendDates] = useState<string[]>([]);
 
-  // Essentials filter state
-  const [essentialIds, setEssentialIds] = useState<number[] | null>(null);
-  const [showEssentialsModal, setShowEssentialsModal] = useState(false);
-  const [tempSelectedIds, setTempSelectedIds] = useState<number[]>([]);
+  // Stock filter tab: 'products' (all 4 bottles) or 'raw_material' (the others)
+  const [stockTab, setStockTab] = useState<StockFilterTab>('products');
   const { isBoss } = useAuthStore();
   const canPurchase = isBoss();
+
+  // Per-product sales chart data
+  const [productSalesData, setProductSalesData] = useState<ProductSalesData[]>([]);
+  const [chartDates, setChartDates] = useState<string[]>([]);
+  const [totalSalesRevenue, setTotalSalesRevenue] = useState(0);
 
   const loadData = useCallback(async () => {
     try {
       const summaries = await getDashboardStockSummary(db);
       setStockSummaries(summaries);
 
-      // Load saved essentials preference
-      const savedEssentials = await getSetting(db, 'dashboard_essentials');
-      if (savedEssentials) {
-        try {
-          const parsed = JSON.parse(savedEssentials);
-          if (Array.isArray(parsed)) {
-            setEssentialIds(parsed);
-          }
-        } catch {}
+      // Load saved stock filter tab preference
+      const savedTab = await getSetting(db, 'dashboard_stock_tab');
+      if (savedTab === 'products' || savedTab === 'raw_material') {
+        setStockTab(savedTab);
       }
 
-      const pData = await getDailyPurchaseTotals(db, 30);
-      const sData = await getDailySaleTotals(db, 30);
+      // Load per-product daily sales for the chart
+      const salesByProduct = await getDailySalesByProduct(db, 30);
 
-      // Create aggregated trend for sparkline (in - out balance over past 30 days)
-      const dateMap: { [date: string]: { in: number; out: number } } = {};
-      pData.forEach(p => {
-        dateMap[p.date] = { in: p.total, out: dateMap[p.date]?.out || 0 };
-      });
-      sData.forEach(s => {
-        dateMap[s.date] = { in: dateMap[s.date]?.in || 0, out: s.total };
+      // Build a map of all unique dates
+      const allDates = new Set<string>();
+      salesByProduct.forEach(row => allDates.add(row.date));
+      const sortedDates = Array.from(allDates).sort();
+
+      setChartDates(sortedDates);
+
+      // Build per-product chart data
+      const productDataMap: { [productKey: string]: { [date: string]: { cases: number; revenue: number } } } = {};
+
+      CASE_PRODUCTS.forEach(cfg => {
+        productDataMap[cfg.key] = {};
       });
 
-      const sortedDates = Object.keys(dateMap).sort();
-      if (sortedDates.length > 0) {
-        let cumulative = 0;
-        const points = sortedDates.map(d => {
-          cumulative += (dateMap[d].in - dateMap[d].out);
-          return cumulative;
-        });
-        setTrendPoints(points);
-        setTrendDates([
-          sortedDates[0].split('-').slice(1).join('/'),
-          sortedDates[Math.floor(sortedDates.length / 2)].split('-').slice(1).join('/'),
-          sortedDates[sortedDates.length - 1].split('-').slice(1).join('/'),
-        ]);
-      } else {
-        setTrendPoints([4200, 4800, 4600, 5200, 6100, 5900, 6800, 7400, 8100, 8630]);
-        setTrendDates(['Day 1', 'Day 15', 'Day 30']);
-      }
+      let totalRev = 0;
+      salesByProduct.forEach(row => {
+        const cfg = getCaseProductConfig(row.preform_name);
+        if (cfg) {
+          const existing = productDataMap[cfg.key][row.date] || { cases: 0, revenue: 0 };
+          const casesSold = Math.floor(row.total / cfg.bottlesPerCase);
+          existing.cases += casesSold;
+          existing.revenue += row.revenue;
+          productDataMap[cfg.key][row.date] = existing;
+          totalRev += row.revenue;
+        }
+      });
+
+      setTotalSalesRevenue(totalRev);
+
+      const chartData: ProductSalesData[] = CASE_PRODUCTS
+        .sort((a, b) => (PRODUCT_ORDER_KEYS[a.key] ?? 99) - (PRODUCT_ORDER_KEYS[b.key] ?? 99))
+        .map(cfg => ({
+          key: cfg.key,
+          displayName: cfg.volumeLabel,
+          color: PRODUCT_LINE_COLORS[cfg.key] || cfg.badgeColor,
+          dailyData: sortedDates.map(date => {
+            const d = productDataMap[cfg.key][date];
+            return { date, cases: d?.cases || 0, revenue: d?.revenue || 0 };
+          }),
+        }));
+
+      setProductSalesData(chartData);
     } catch (err) {
       console.error('Dashboard load error:', err);
     }
@@ -94,70 +130,91 @@ export default function DashboardScreen({ navigation }: any) {
     setRefreshing(false);
   };
 
-  // In total inventory, track only finished bottles
-  const bottleSummaries = stockSummaries.filter(
-    s => s.preform_name.toLowerCase().includes('bottle') && !s.preform_name.toLowerCase().startsWith('label')
+  const handleSelectTab = async (tab: StockFilterTab) => {
+    setStockTab(tab);
+    await setSetting(db, 'dashboard_stock_tab', tab);
+  };
+
+  // 1. Products: all the 4 bottles [300, 500, 1lt, 2lt]
+  const productSummaries = stockSummaries
+    .filter(s => getCaseProductConfig(s.preform_name) !== undefined)
+    .sort((a, b) => {
+      const cfgA = getCaseProductConfig(a.preform_name);
+      const cfgB = getCaseProductConfig(b.preform_name);
+      const orderA = cfgA ? (PRODUCT_ORDER_KEYS[cfgA.key] ?? 99) : 99;
+      const orderB = cfgB ? (PRODUCT_ORDER_KEYS[cfgB.key] ?? 99) : 99;
+      return orderA - orderB;
+    });
+
+  // 2. Raw Material: show the others
+  const rawMaterialSummaries = stockSummaries.filter(
+    s => getCaseProductConfig(s.preform_name) === undefined
   );
-  const totalInventory = bottleSummaries.reduce((sum, s) => sum + s.current_stock, 0);
-  const totalIn = bottleSummaries.reduce((sum, s) => sum + s.month_purchases, 0);
-  const totalOut = bottleSummaries.reduce((sum, s) => sum + s.month_sales, 0);
-  const hasLowStock = bottleSummaries.some(s => s.current_stock <= s.low_stock_threshold);
 
-  const totalRevenue = stockSummaries.reduce((sum, s) => sum + (s.month_sales * s.avg_sale_rate), 0);
-  const totalCost = stockSummaries.reduce((sum, s) => sum + (s.month_purchases * s.avg_purchase_rate), 0);
-  const grossMargin = totalRevenue - totalCost;
+  const displayedSummaries = stockTab === 'products' ? productSummaries : rawMaterialSummaries;
 
-  const isEssentialsActive = essentialIds !== null && essentialIds.length > 0;
-  const displayedSummaries = isEssentialsActive
-    ? stockSummaries.filter(s => essentialIds.includes(s.preform_type_id))
-    : stockSummaries;
-
-  const handleOpenEssentials = () => {
-    if (essentialIds !== null) {
-      setTempSelectedIds([...essentialIds]);
-    } else {
-      setTempSelectedIds(stockSummaries.map(s => s.preform_type_id));
-    }
-    setShowEssentialsModal(true);
-  };
-
-  const toggleEssentialItem = (id: number) => {
-    setTempSelectedIds(prev =>
-      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-    );
-  };
-
-  const handleSelectAllEssentials = () => {
-    setTempSelectedIds(stockSummaries.map(s => s.preform_type_id));
-  };
-
-  const handleClearAllEssentials = () => {
-    setTempSelectedIds([]);
-  };
-
-  const handleSaveEssentials = async () => {
-    await setSetting(db, 'dashboard_essentials', JSON.stringify(tempSelectedIds));
-    setEssentialIds(tempSelectedIds);
-    setShowEssentialsModal(false);
-  };
-
-  // Build SVG path for sparkline
+  // Build SVG multi-line chart for sales by product (in cases)
   const chartWidth = Math.max(280, SCREEN_WIDTH - 64);
-  const chartHeight = 80;
-  const minVal = Math.min(...(trendPoints.length ? trendPoints : [0]));
-  const maxVal = Math.max(...(trendPoints.length ? trendPoints : [1]));
-  const range = maxVal === minVal ? 1 : maxVal - minVal;
+  const chartHeight = 160;
+  const chartPaddingLeft = 36;
+  const chartPaddingBottom = 20;
+  const plotWidth = chartWidth - chartPaddingLeft - 8;
+  const plotHeight = chartHeight - chartPaddingBottom - 8;
 
-  const pointsFormatted = trendPoints.map((pt, i) => {
-    const x = (i / Math.max(1, trendPoints.length - 1)) * chartWidth;
-    const y = chartHeight - ((pt - minVal) / range) * (chartHeight - 16) - 8;
-    return `${x},${y}`;
+  // Find global max cases across all products for Y axis scaling
+  let globalMaxCases = 1;
+  productSalesData.forEach(pd => {
+    pd.dailyData.forEach(d => {
+      if (d.cases > globalMaxCases) globalMaxCases = d.cases;
+    });
+  });
+  // Round up for nice axis labels
+  const yAxisMax = Math.ceil(globalMaxCases * 1.15) || 5;
+
+  // Generate SVG paths for each product line
+  const productPaths = productSalesData.map(pd => {
+    if (chartDates.length === 0) return { ...pd, path: '', dots: [] as { x: number; y: number }[] };
+
+    const points = pd.dailyData.map((d, i) => {
+      const x = chartPaddingLeft + (chartDates.length > 1 ? (i / (chartDates.length - 1)) * plotWidth : plotWidth / 2);
+      const y = 8 + plotHeight - (d.cases / yAxisMax) * plotHeight;
+      return { x, y };
+    });
+
+    const pathStr = points.length > 0
+      ? `M ${points.map(p => `${p.x},${p.y}`).join(' L ')}`
+      : '';
+
+    return { ...pd, path: pathStr, dots: points };
   });
 
-  const linePath = pointsFormatted.length > 0 ? `M ${pointsFormatted.join(' L ')}` : '';
-  const areaPath = pointsFormatted.length > 0
-    ? `M ${pointsFormatted.join(' L ')} L ${chartWidth},${chartHeight} L 0,${chartHeight} Z`
-    : '';
+  // Y axis labels (0, mid, max)
+  const yMid = Math.round(yAxisMax / 2);
+  const yLabels = [
+    { value: 0, y: 8 + plotHeight },
+    { value: yMid, y: 8 + plotHeight - (yMid / yAxisMax) * plotHeight },
+    { value: yAxisMax, y: 8 },
+  ];
+
+  // X axis date labels (show first, middle, last)
+  const xDateLabels: { label: string; x: number }[] = [];
+  if (chartDates.length > 0) {
+    const formatShortDate = (d: string) => d.split('-').slice(1).join('/');
+    xDateLabels.push({ label: formatShortDate(chartDates[0]), x: chartPaddingLeft });
+    if (chartDates.length > 2) {
+      const midIdx = Math.floor(chartDates.length / 2);
+      xDateLabels.push({
+        label: formatShortDate(chartDates[midIdx]),
+        x: chartPaddingLeft + (midIdx / (chartDates.length - 1)) * plotWidth,
+      });
+    }
+    xDateLabels.push({
+      label: formatShortDate(chartDates[chartDates.length - 1]),
+      x: chartPaddingLeft + plotWidth,
+    });
+  }
+
+  const hasChartData = productSalesData.some(pd => pd.dailyData.some(d => d.cases > 0));
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -170,118 +227,91 @@ export default function DashboardScreen({ navigation }: any) {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Total Inventory Status Banner */}
-        <View style={[styles.heroCard, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-          <View style={[styles.cardStripe, { backgroundColor: hasLowStock ? colors.warning : colors.primary }]} />
-          
-          <View style={styles.heroTopRow}>
-            <View>
-              <Text style={[styles.heroLabel, { color: colors.textSecondary }]}>TOTAL BOTTLE INVENTORY</Text>
-              <Text style={[styles.heroCount, { color: colors.text }]}>
-                {formatNumber(totalInventory)}
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.statusBadge,
-                {
-                  backgroundColor: hasLowStock ? colors.warningLight : colors.successLight,
-                  borderColor: hasLowStock ? colors.warning : colors.primary,
-                },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name={hasLowStock ? 'alert-circle-outline' : 'check-circle'}
-                size={16}
-                color={hasLowStock ? colors.warning : colors.primary}
-              />
-              <Text
-                style={[
-                  styles.statusBadgeText,
-                  { color: hasLowStock ? colors.warning : colors.primary },
-                ]}
-              >
-                {hasLowStock ? 'Attention' : 'Stable'}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.heroMovementRow}>
-            <View style={styles.movementItem}>
-              <MaterialCommunityIcons name="arrow-up" size={16} color={colors.primary} />
-              <Text style={[styles.movementText, { color: colors.textSecondary }]}>
-                +{formatNumber(totalIn)} in
-              </Text>
-            </View>
-            <View style={styles.movementItem}>
-              <MaterialCommunityIcons name="arrow-down" size={16} color={colors.error} />
-              <Text style={[styles.movementText, { color: colors.textSecondary }]}>
-                -{formatNumber(totalOut)} out
-              </Text>
-            </View>
-          </View>
-        </View>
 
         {/* Current Stock Section Header */}
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Current Stock</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[
-                styles.essentialsButton,
-                {
-                  backgroundColor: isEssentialsActive ? colors.primaryLight + '20' : colors.surfaceElevated,
-                  borderColor: isEssentialsActive ? colors.primary : colors.border,
-                },
-              ]}
-              onPress={handleOpenEssentials}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons
-                name={isEssentialsActive ? 'star' : 'star-outline'}
-                size={15}
-                color={isEssentialsActive ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.essentialsButtonText,
-                  { color: isEssentialsActive ? colors.primary : colors.textSecondary },
-                ]}
-              >
-                ESSENTIALS{isEssentialsActive ? ` (${essentialIds?.length})` : ''}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.adjustButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => navigation.navigate('StockAdjustment')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.adjustButtonText, { color: colors.primary }]}>ADJUST STOCK</Text>
-              <MaterialCommunityIcons name="tune-variant" size={15} color={colors.primary} />
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={[styles.adjustButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+            onPress={() => navigation.navigate('StockAdjustment')}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons name="tune-variant" size={14} color={colors.primary} />
+            <Text style={[styles.adjustButtonText, { color: colors.primary }]}>ADJUST STOCK</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Stock Grid */}
+        {/* Toggle Button: Products (all 4 bottles) vs Raw Material (the others) */}
+        <View style={[styles.stockToggleContainer, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+          <TouchableOpacity
+            style={[
+              styles.stockToggleBtn,
+              stockTab === 'products' && [styles.stockToggleBtnActive, { backgroundColor: colors.primary }],
+            ]}
+            onPress={() => handleSelectTab('products')}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons
+              name="bottle-wine-outline"
+              size={15}
+              color={stockTab === 'products' ? '#FFFFFF' : colors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.stockToggleBtnText,
+                { color: stockTab === 'products' ? '#FFFFFF' : colors.textSecondary },
+                stockTab === 'products' && styles.stockToggleBtnTextActive,
+              ]}
+            >
+              PRODUCTS ({productSummaries.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.stockToggleBtn,
+              stockTab === 'raw_material' && [styles.stockToggleBtnActive, { backgroundColor: colors.primary }],
+            ]}
+            onPress={() => handleSelectTab('raw_material')}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons
+              name="cube-outline"
+              size={15}
+              color={stockTab === 'raw_material' ? '#FFFFFF' : colors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.stockToggleBtnText,
+                { color: stockTab === 'raw_material' ? '#FFFFFF' : colors.textSecondary },
+                stockTab === 'raw_material' && styles.stockToggleBtnTextActive,
+              ]}
+            >
+              RAW MATERIAL ({rawMaterialSummaries.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Stock Grid - ONLY show numbers, no min/loose/extras */}
         {displayedSummaries.length === 0 ? (
           <EmptyState
-            icon="package-variant"
-            title={isEssentialsActive ? "No matching essentials" : "No inventory data yet"}
+            icon={stockTab === 'products' ? 'bottle-wine-outline' : 'package-variant'}
+            title={stockTab === 'products' ? 'No products found' : 'No raw materials found'}
             message={
-              isEssentialsActive
-                ? "None of your selected essentials currently match. Tap 'ESSENTIALS' to adjust your selection."
-                : "Add your first purchase or sale to see live stock levels here."
+              stockTab === 'products'
+                ? 'No finished bottle products found in stock.'
+                : 'No raw materials found in stock.'
             }
-            actionLabel={isEssentialsActive ? "Change Essentials" : (canPurchase ? "Add Purchase" : "Add Sale")}
-            onAction={isEssentialsActive ? handleOpenEssentials : () => navigation.navigate(canPurchase ? 'AddPurchase' : 'AddSale')}
+            actionLabel={canPurchase ? 'Add Purchase' : 'Add Sale'}
+            onAction={() => navigation.navigate(canPurchase ? 'AddPurchase' : 'AddSale')}
           />
         ) : (
           <View style={styles.stockGrid}>
             {displayedSummaries.map((summary) => {
-              const isLow = summary.current_stock <= summary.low_stock_threshold;
-              const stripeColor = isLow ? colors.warning : colors.primary;
+              const isProduct = stockTab === 'products';
+              const cfg = getCaseProductConfig(summary.preform_name);
+              const bottlesPerCase = cfg?.bottlesPerCase || 1;
+              const casesCount = Math.floor(Math.max(0, summary.current_stock) / bottlesPerCase);
 
               return (
                 <View
@@ -294,15 +324,24 @@ export default function DashboardScreen({ navigation }: any) {
                     },
                   ]}
                 >
-                  <View style={[styles.cardStripe, { backgroundColor: stripeColor }]} />
-                  
+                  <View style={[styles.cardStripe, { backgroundColor: colors.primary }]} />
+
                   <View style={styles.stockCardInner}>
-                    <Text style={[styles.stockSizeLabel, { color: colors.textSecondary }]}>
-                      {summary.preform_name}
+                    <Text
+                      style={[styles.stockSizeLabel, { color: colors.textSecondary }]}
+                      numberOfLines={1}
+                    >
+                      {isProduct && cfg ? cfg.displayName : summary.preform_name}
                     </Text>
 
                     <Text style={[styles.stockValue, { color: colors.text }]}>
-                      {formatNumber(summary.current_stock)}
+                      {isProduct
+                        ? formatNumber(casesCount)
+                        : formatNumber(summary.current_stock)
+                      }
+                    </Text>
+                    <Text style={[styles.stockUnit, { color: colors.textSecondary }]}>
+                      {isProduct ? (casesCount === 1 ? 'Case' : 'Cases') : (summary.unit_label || 'units')}
                     </Text>
                   </View>
                 </View>
@@ -334,220 +373,114 @@ export default function DashboardScreen({ navigation }: any) {
           </TouchableOpacity>
         </View>
 
-        {/* Financial Margin Card */}
-        {stockSummaries.length > 0 && (
-          <View style={[styles.financialCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.financialHeader}>
-              <Text style={[styles.financialTitle, { color: colors.textSecondary }]}>
-                THIS MONTH'S LEDGER SUMMARY
-              </Text>
-              <MaterialCommunityIcons name="currency-usd" size={18} color={colors.primary} />
-            </View>
-            <View style={styles.financialStatsRow}>
-              <View style={styles.financialStatItem}>
-                <Text style={[styles.financialStatLabel, { color: colors.textTertiary }]}>Revenue</Text>
-                <Text style={[styles.financialStatValue, { color: colors.text }]}>
-                  {formatCurrencyCompact(totalRevenue)}
-                </Text>
-              </View>
-              <View style={[styles.financialDivider, { backgroundColor: colors.borderLight }]} />
-              <View style={styles.financialStatItem}>
-                <Text style={[styles.financialStatLabel, { color: colors.textTertiary }]}>Cost</Text>
-                <Text style={[styles.financialStatValue, { color: colors.text }]}>
-                  {formatCurrencyCompact(totalCost)}
-                </Text>
-              </View>
-              <View style={[styles.financialDivider, { backgroundColor: colors.borderLight }]} />
-              <View style={styles.financialStatItem}>
-                <Text style={[styles.financialStatLabel, { color: colors.textTertiary }]}>Margin</Text>
-                <Text
-                  style={[
-                    styles.financialStatValue,
-                    { color: grossMargin >= 0 ? colors.primary : colors.error },
-                  ]}
-                >
-                  {formatCurrencyCompact(grossMargin)}
-                </Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        {/* 30-Day Trend Chart Card */}
+        {/* Sales Graph Card - 4 product lines showing sales in cases */}
         <View style={[styles.chartCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.chartHeader}>
-            <Text style={[styles.chartTitle, { color: colors.textSecondary }]}>
-              LAST 30 DAYS (TOTAL STOCK)
-            </Text>
-            <MaterialCommunityIcons name="chart-line" size={18} color={colors.textSecondary} />
-          </View>
-
-          <View style={styles.chartSvgContainer}>
-            <Svg width={chartWidth} height={chartHeight}>
-              {/* Dashed guidelines */}
-              <Line
-                x1="0"
-                y1={chartHeight * 0.25}
-                x2={chartWidth}
-                y2={chartHeight * 0.25}
-                stroke={colors.borderLight}
-                strokeDasharray="4, 4"
-                strokeWidth="1"
-              />
-              <Line
-                x1="0"
-                y1={chartHeight * 0.5}
-                x2={chartWidth}
-                y2={chartHeight * 0.5}
-                stroke={colors.borderLight}
-                strokeDasharray="4, 4"
-                strokeWidth="1"
-              />
-              <Line
-                x1="0"
-                y1={chartHeight * 0.75}
-                x2={chartWidth}
-                y2={chartHeight * 0.75}
-                stroke={colors.borderLight}
-                strokeDasharray="4, 4"
-                strokeWidth="1"
-              />
-
-              {/* Area Fill */}
-              {areaPath ? (
-                <Path d={areaPath} fill={colors.accent} opacity={0.12} />
-              ) : null}
-
-              {/* Trend Line */}
-              {linePath ? (
-                <Path
-                  d={linePath}
-                  fill="none"
-                  stroke={colors.accent}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ) : null}
-            </Svg>
-          </View>
-
-          <View style={styles.chartDatesRow}>
-            {trendDates.map((d, idx) => (
-              <Text key={idx} style={[styles.chartDateText, { color: colors.textTertiary }]}>
-                {d}
+            <View>
+              <Text style={[styles.chartTitle, { color: colors.text }]}>
+                SALES (LAST 30 DAYS)
               </Text>
+              <Text style={[styles.chartSubtitle, { color: colors.textSecondary }]}>
+                Sales in cases per product • Revenue: {formatCurrency(totalSalesRevenue)}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chart-line" size={18} color={colors.primary} />
+          </View>
+
+          {/* Legend */}
+          <View style={styles.legendRow}>
+            {productSalesData.map(pd => (
+              <View key={pd.key} style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: pd.color }]} />
+                <Text style={[styles.legendText, { color: colors.textSecondary }]}>
+                  {pd.displayName}
+                </Text>
+              </View>
             ))}
           </View>
+
+          {hasChartData ? (
+            <View style={styles.chartSvgContainer}>
+              <Svg width={chartWidth} height={chartHeight}>
+                {/* Y axis guidelines */}
+                {yLabels.map((yl, idx) => (
+                  <G key={`yg-${idx}`}>
+                    <Line
+                      x1={chartPaddingLeft}
+                      y1={yl.y}
+                      x2={chartWidth - 8}
+                      y2={yl.y}
+                      stroke={colors.borderLight}
+                      strokeDasharray="4, 4"
+                      strokeWidth="1"
+                    />
+                  </G>
+                ))}
+
+                {/* Product lines */}
+                {productPaths.map(pp => (
+                  pp.path ? (
+                    <G key={`line-${pp.key}`}>
+                      <Path
+                        d={pp.path}
+                        fill="none"
+                        stroke={pp.color}
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {/* End dot */}
+                      {pp.dots.length > 0 && (
+                        <Circle
+                          cx={pp.dots[pp.dots.length - 1].x}
+                          cy={pp.dots[pp.dots.length - 1].y}
+                          r={3.5}
+                          fill={pp.color}
+                        />
+                      )}
+                    </G>
+                  ) : null
+                ))}
+              </Svg>
+
+              {/* Y axis labels */}
+              <View style={[styles.yAxisLabels, { height: chartHeight }]}>
+                {yLabels.map((yl, idx) => (
+                  <Text
+                    key={`yl-${idx}`}
+                    style={[
+                      styles.yAxisText,
+                      { color: colors.textTertiary, top: yl.y - 6 },
+                    ]}
+                  >
+                    {yl.value}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <View style={styles.emptyChartContainer}>
+              <MaterialCommunityIcons name="chart-line-variant" size={40} color={colors.borderLight} />
+              <Text style={[styles.emptyChartText, { color: colors.textTertiary }]}>
+                No sales data yet
+              </Text>
+            </View>
+          )}
+
+          {/* X axis date labels */}
+          {hasChartData && (
+            <View style={styles.chartDatesRow}>
+              {xDateLabels.map((d, idx) => (
+                <Text key={idx} style={[styles.chartDateText, { color: colors.textTertiary }]}>
+                  {d.label}
+                </Text>
+              ))}
+            </View>
+          )}
         </View>
 
         <View style={{ height: 40 }} />
       </ScrollView>
-
-      {/* Essentials Selection Modal */}
-      <Modal
-        visible={showEssentialsModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowEssentialsModal(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setShowEssentialsModal(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback onPress={() => {}}>
-              <View
-                style={[
-                  styles.essentialsModalContent,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
-                <View style={[styles.modalHeader, { borderBottomColor: colors.borderLight }]}>
-                  <View>
-                    <Text style={[styles.modalTitle, { color: colors.text }]}>Dashboard Essentials</Text>
-                    <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
-                      Select items to display on your dashboard
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setShowEssentialsModal(false)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.essentialsQuickActions}>
-                  <TouchableOpacity
-                    style={[styles.quickActionButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-                    onPress={handleSelectAllEssentials}
-                  >
-                    <Text style={[styles.quickActionText, { color: colors.text }]}>Select All</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickActionButton, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-                    onPress={handleClearAllEssentials}
-                  >
-                    <Text style={[styles.quickActionText, { color: colors.textSecondary }]}>Clear All</Text>
-                  </TouchableOpacity>
-                  <Text style={[styles.selectedCountText, { color: colors.primary }]}>
-                    {tempSelectedIds.length} / {stockSummaries.length} selected
-                  </Text>
-                </View>
-
-                <ScrollView style={styles.essentialsList} showsVerticalScrollIndicator={false}>
-                  {stockSummaries.map((item) => {
-                    const isSelected = tempSelectedIds.includes(item.preform_type_id);
-                    return (
-                      <TouchableOpacity
-                        key={item.preform_type_id}
-                        style={[
-                          styles.essentialItemRow,
-                          {
-                            backgroundColor: isSelected ? colors.primaryLight + '15' : 'transparent',
-                            borderColor: isSelected ? colors.primary : colors.borderLight,
-                          },
-                        ]}
-                        onPress={() => toggleEssentialItem(item.preform_type_id)}
-                        activeOpacity={0.7}
-                      >
-                        <View style={styles.essentialItemInfo}>
-                          <Text
-                            style={[
-                              styles.essentialItemName,
-                              { color: isSelected ? colors.primary : colors.text, fontWeight: isSelected ? '700' : '600' },
-                            ]}
-                          >
-                            {item.preform_name}
-                          </Text>
-                          <Text style={[styles.essentialItemStock, { color: colors.textTertiary }]}>
-                            Stock: {formatNumber(item.current_stock)}
-                          </Text>
-                        </View>
-
-                        <MaterialCommunityIcons
-                          name={isSelected ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                          size={22}
-                          color={isSelected ? colors.primary : colors.textTertiary}
-                        />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                <View style={[styles.modalFooter, { borderTopColor: colors.borderLight }]}>
-                  <TouchableOpacity
-                    style={[styles.saveEssentialsBtn, { backgroundColor: colors.primary }]}
-                    onPress={handleSaveEssentials}
-                    activeOpacity={0.85}
-                  >
-                    <MaterialCommunityIcons name="check" size={18} color="#FFFFFF" />
-                    <Text style={styles.saveEssentialsBtnText}>APPLY SELECTION</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
     </View>
   );
 }
@@ -560,15 +493,7 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 40,
   },
-  // Total Inventory Banner
-  heroCard: {
-    borderWidth: 1,
-    borderRadius: 4,
-    padding: 16,
-    marginBottom: 20,
-    position: 'relative',
-    overflow: 'hidden',
-  },
+  // Card Stripe
   cardStripe: {
     position: 'absolute',
     left: 0,
@@ -576,83 +501,17 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: 4,
   },
-  heroTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    paddingLeft: 6,
-  },
-  heroLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  heroCount: {
-    fontSize: 32,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    borderWidth: 1,
-  },
-  statusBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  heroMovementRow: {
-    flexDirection: 'row',
-    gap: 16,
-    marginTop: 10,
-    paddingLeft: 6,
-  },
-  movementItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  movementText: {
-    fontSize: 13,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
-  },
   // Section Header
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
     letterSpacing: 0.2,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  essentialsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  essentialsButtonText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
   },
   adjustButton: {
     flexDirection: 'row',
@@ -668,6 +527,40 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.5,
   },
+  // Toggle: Products (4 bottles) vs Raw Material (the others)
+  stockToggleContainer: {
+    flexDirection: 'row',
+    borderRadius: 8,
+    borderWidth: 1,
+    padding: 3,
+    marginBottom: 14,
+    gap: 4,
+  },
+  stockToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    gap: 6,
+  },
+  stockToggleBtnActive: {
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+  },
+  stockToggleBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  stockToggleBtnTextActive: {
+    fontWeight: '700',
+  },
   // Stock Grid (2 columns)
   stockGrid: {
     flexDirection: 'row',
@@ -679,7 +572,7 @@ const styles = StyleSheet.create({
     minWidth: 150,
     flex: 1,
     borderWidth: 1,
-    borderRadius: 4,
+    borderRadius: 6,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -693,106 +586,15 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   stockValue: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
     letterSpacing: -0.5,
   },
-  // Essentials Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  essentialsModalContent: {
-    width: '100%',
-    maxWidth: 440,
-    maxHeight: '80%',
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  modalSubtitle: {
+  stockUnit: {
     fontSize: 12,
+    fontWeight: '500',
     marginTop: 2,
-  },
-  essentialsQuickActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    gap: 8,
-  },
-  quickActionButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 4,
-    borderWidth: 1,
-  },
-  quickActionText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  selectedCountText: {
-    marginLeft: 'auto',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  essentialsList: {
-    paddingHorizontal: 18,
-    maxHeight: 340,
-  },
-  essentialItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginBottom: 8,
-  },
-  essentialItemInfo: {
-    flex: 1,
-  },
-  essentialItemName: {
-    fontSize: 14,
-  },
-  essentialItemStock: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  modalFooter: {
-    padding: 16,
-    borderTopWidth: 1,
-  },
-  saveEssentialsBtn: {
-    flexDirection: 'row',
-    height: 48,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  saveEssentialsBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0.5,
   },
   // Quick Actions Pair
   quickActionsRow: {
@@ -815,73 +617,83 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.5,
   },
-  // Financial Margin Card
-  financialCard: {
-    borderWidth: 1,
-    borderRadius: 4,
-    padding: 14,
-    marginBottom: 16,
-  },
-  financialHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  financialTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  financialStatsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  financialStatItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  financialStatLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginBottom: 2,
-  },
-  financialStatValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  financialDivider: {
-    width: 1,
-    height: 28,
-  },
   // Chart Card
   chartCard: {
     borderWidth: 1,
-    borderRadius: 4,
+    borderRadius: 8,
     padding: 16,
     marginBottom: 16,
   },
   chartHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+    alignItems: 'flex-start',
+    marginBottom: 6,
   },
   chartTitle: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '700',
-    letterSpacing: 0.8,
+    letterSpacing: 0.5,
   },
+  chartSubtitle: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  // Legend
+  legendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 14,
+    marginTop: 4,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  legendText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  // Chart SVG
   chartSvgContainer: {
+    position: 'relative',
+  },
+  yAxisLabels: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 32,
+  },
+  yAxisText: {
+    position: 'absolute',
+    fontSize: 9,
+    fontWeight: '600',
+    textAlign: 'right',
+    width: 30,
+  },
+  emptyChartContainer: {
+    height: 120,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+  },
+  emptyChartText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   chartDatesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: 8,
+    paddingLeft: 36,
   },
   chartDateText: {
     fontSize: 10,

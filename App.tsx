@@ -1,5 +1,6 @@
 import React from 'react';
 import { StatusBar } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { runMigrations } from './src/database/migrations';
@@ -42,10 +43,12 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <SQLiteProvider databaseName="preformtracker.db" onInit={runMigrations}>
-        <AppContent />
-      </SQLiteProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <SQLiteProvider databaseName="preformtracker.db" onInit={runMigrations}>
+          <AppContent />
+        </SQLiteProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }

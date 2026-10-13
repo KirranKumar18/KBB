@@ -1,6 +1,6 @@
 import { type SQLiteDatabase } from 'expo-sqlite';
 
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 /**
  * Run all pending migrations on the database.
@@ -23,6 +23,10 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
 
   if (currentVersion < 3) {
     await migrateV3(db);
+  }
+
+  if (currentVersion < 4) {
+    await migrateV4(db);
   }
 
   await db.execAsync(`PRAGMA user_version = ${DB_VERSION};`);
@@ -170,6 +174,40 @@ async function migrateV2(db: SQLiteDatabase): Promise<void> {
  */
 async function migrateV3(db: SQLiteDatabase): Promise<void> {
   await renameBottlesToStandard(db);
+}
+
+/**
+ * V4: Create case_conversions table for tracking raw materials -> finished water bottle cases conversion.
+ */
+async function migrateV4(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS case_conversions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bottle_type_id INTEGER NOT NULL,
+      bottle_name TEXT NOT NULL,
+      cases_quantity REAL NOT NULL,
+      bottles_per_case INTEGER NOT NULL,
+      total_bottles REAL NOT NULL,
+      preform_type_id INTEGER,
+      preform_name TEXT NOT NULL,
+      preform_quantity REAL NOT NULL,
+      cap_type_id INTEGER,
+      cap_name TEXT NOT NULL,
+      cap_quantity REAL NOT NULL,
+      label_type_id INTEGER,
+      label_name TEXT,
+      label_quantity REAL DEFAULT 0,
+      date TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      deleted_at TEXT,
+      FOREIGN KEY (bottle_type_id) REFERENCES preform_types(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_case_conversions_date ON case_conversions(date);
+    CREATE INDEX IF NOT EXISTS idx_case_conversions_bottle ON case_conversions(bottle_type_id);
+    CREATE INDEX IF NOT EXISTS idx_case_conversions_deleted ON case_conversions(deleted_at);
+  `);
 }
 
 async function renameBottlesToStandard(db: SQLiteDatabase): Promise<void> {

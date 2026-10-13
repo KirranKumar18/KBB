@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, RefreshControl, Platform,
+  View, Text, StyleSheet, FlatList, ScrollView, TouchableOpacity, TextInput, RefreshControl, Platform,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -100,7 +100,12 @@ export default function SalesListScreen({ navigation }: any) {
         )}
       </View>
 
-      <View style={styles.filterRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterScroll}
+        style={styles.filterScrollView}
+      >
         <TouchableOpacity style={[styles.filterChip, { backgroundColor: selectedTypeFilter === null ? colors.primary : colors.surfaceElevated, borderColor: selectedTypeFilter === null ? colors.primary : colors.border }]} onPress={() => setSelectedTypeFilter(null)}>
           <Text style={{ color: selectedTypeFilter === null ? '#FFF' : colors.text, fontSize: 13, fontWeight: '600' }}>All</Text>
         </TouchableOpacity>
@@ -109,7 +114,7 @@ export default function SalesListScreen({ navigation }: any) {
             <Text style={{ color: selectedTypeFilter === type.id ? '#FFF' : colors.text, fontSize: 13, fontWeight: '600' }}>{type.name}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       <FlatList
         data={sales}
@@ -135,7 +140,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   searchBar: { flexDirection: 'row', alignItems: 'center', margin: 16, marginBottom: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, gap: 10 },
   searchInput: { flex: 1, fontSize: 15 },
-  filterRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 8 },
+  filterScrollView: { maxHeight: 46, marginBottom: 8 },
+  filterScroll: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
   filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
   listContent: { padding: 16, paddingTop: 8, paddingBottom: 100 },
   emptyContainer: { flexGrow: 1 },

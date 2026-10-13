@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, Alert } from 'react-native';
 import * as XLSX from 'xlsx';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -192,3 +192,52 @@ export async function shareReport(filePath: string): Promise<void> {
     UTI: 'com.microsoft.excel.xlsx',
   });
 }
+
+/**
+ * Download / save an xlsx report to device storage.
+ */
+export async function downloadReport(filePath: string, fileName?: string): Promise<void> {
+  const name = fileName || filePath.split('/').pop() || 'Report.xlsx';
+
+  if (Platform.OS === 'web') {
+    return;
+  }
+
+  // On Android, use StorageAccessFramework to let user save/download directly to Downloads or chosen folder
+  if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+    try {
+      const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+      if (permissions.granted) {
+        const base64 = await FileSystem.readAsStringAsync(filePath, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        const createdUri = await FileSystem.StorageAccessFramework.createFileAsync(
+          permissions.directoryUri,
+          name,
+          mimeType
+        );
+        await FileSystem.writeAsStringAsync(createdUri, base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        Alert.alert('Download Complete', `${name} has been saved to your selected folder.`);
+        return;
+      }
+    } catch (e) {
+      console.warn('StorageAccessFramework download failed, falling back to Sharing:', e);
+    }
+  }
+
+  // Fallback to Sharing if StorageAccessFramework is declined or on iOS
+  const isAvailable = await Sharing.isAvailableAsync();
+  if (isAvailable) {
+    await Sharing.shareAsync(filePath, {
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      dialogTitle: 'Download / Save Report',
+      UTI: 'com.microsoft.excel.xlsx',
+    });
+  } else {
+    Alert.alert('Download', `Report is stored at:\n${filePath}`);
+  }
+}
+

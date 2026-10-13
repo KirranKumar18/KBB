@@ -62,6 +62,7 @@ export async function getDashboardStockSummary(db: SQLiteDatabase): Promise<Stoc
     summaries.push({
       preform_type_id: type.id,
       preform_name: type.name,
+      unit_label: type.unit_label || 'units',
       current_stock: currentStock,
       month_purchases: monthPurchases.quantity,
       month_sales: monthSales.quantity,

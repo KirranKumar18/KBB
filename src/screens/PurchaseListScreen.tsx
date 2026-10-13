@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, RefreshControl, Platform,
+  View, Text, StyleSheet, FlatList, ScrollView, TouchableOpacity, TextInput, RefreshControl, Platform,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -125,7 +125,12 @@ export default function PurchaseListScreen({ navigation }: any) {
       </View>
 
       {/* Type Filter Chips */}
-      <View style={styles.filterRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterScroll}
+        style={styles.filterScrollView}
+      >
         <TouchableOpacity
           style={[
             styles.filterChip,
@@ -157,7 +162,7 @@ export default function PurchaseListScreen({ navigation }: any) {
             </Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       <FlatList
         data={purchases}
@@ -215,11 +220,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   searchInput: { flex: 1, fontSize: 15 },
-  filterRow: {
-    flexDirection: 'row',
+  filterScrollView: {
+    maxHeight: 46,
+    marginBottom: 8,
+  },
+  filterScroll: {
     paddingHorizontal: 16,
     gap: 8,
-    marginBottom: 8,
+    alignItems: 'center',
   },
   filterChip: {
     paddingHorizontal: 14,

@@ -9,5 +9,7 @@ export { default as EditSaleScreen } from './EditSaleScreen';
 export { default as StockAdjustmentScreen } from './StockAdjustmentScreen';
 export { default as ReportsScreen } from './ReportsScreen';
 export { default as SettingsScreen } from './SettingsScreen';
+export { default as CasesScreen } from './CasesScreen';
+export { default as AddCaseScreen } from './AddCaseScreen';
 export { default as ManagePreformTypesScreen } from './ManagePreformTypesScreen';
 export { default as ManageStorageScreen } from './ManageStorageScreen';
