@@ -226,7 +226,7 @@ export default function CasesScreen({ navigation }: any) {
           <EmptyState
             icon="archive-off-outline"
             title="No Conversions Yet"
-            description="Tap '+ Convert' above to convert raw materials (preforms & caps) into water bottle cases."
+            message="Tap '+ Convert' above to convert raw materials (preforms & caps) into water bottle cases."
           />
         ) : (
           <View style={styles.conversionsList}>

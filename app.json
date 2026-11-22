@@ -26,7 +26,13 @@
       "expo-sqlite",
       "expo-sharing",
       "@react-native-community/datetimepicker",
-      "expo-font"
-    ]
+      "expo-font",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "2559e64f-4606-4a1d-a364-70cbc7311aa2"
+      }
+    }
   }
 }

@@ -1,64 +1,67 @@
 import { ThemeColors } from '../types';
 
+/**
+ * Deep Forest & Darker Calm Kit Theme System
+ * Richer emerald greens, darker charcoal inks, and high-contrast surfaces.
+ */
 export const lightColors: ThemeColors = {
-  primary: '#0F5347',        // Deep Pine Teal
-  primaryLight: '#2E6B5E',   // Teal Accent / Container
-  primaryDark: '#083B32',    // Dark Forest Teal
-  accent: '#3F5F91',         // Cobalt Blue
-  accentLight: '#A5C5FD',    // Soft Blue
-  background: '#F8FAF7',     // Ledger Off-White
-  surface: '#FFFFFF',
-  surfaceElevated: '#ECEEEC', // Surface Container
-  card: '#FFFFFF',
-  text: '#191C1B',           // Deep Charcoal Ink
-  textSecondary: '#404946',  // On Surface Variant
-  textTertiary: '#707976',   // Outline Grey
-  border: '#D8DBD4',         // Hairline Border
-  borderLight: '#E1E3E1',    // Surface Variant Outline
-  error: '#BA1A1A',          // Industrial Red
-  errorLight: '#FFDAD6',     // Red Container
-  success: '#0F5347',        // Healthy Teal
-  successLight: '#E7F5F1',   // Light Mint Tint
-  warning: '#B8842C',        // Caution Amber
-  warningLight: '#FEF3C7',   // Amber Tint
-  stockGreen: '#0F5347',
-  stockYellow: '#B8842C',
-  stockRed: '#BA1A1A',
-  tabBar: '#F8FAF7',
-  tabBarBorder: '#D8DBD4',
-  statusBar: '#0F5347',
-  gradient: ['#0F5347', '#2E6B5E'],
-  shadow: 'rgba(0, 0, 0, 0.05)',
+  primary: '#1F4A38',        // Deep Forest Emerald (darker than sage)
+  primaryLight: '#387057',   // Rich Forest Accent
+  primaryDark: '#0D231A',    // Midnight Pine (Finora Dark Gradient)
+  accent: '#7A6856',         // Deep Warm Sand
+  accentLight: '#C5D4C7',    // Grounded Mist
+  background: '#ECE5DB',     // Richer Warm Linen/Ivory Canvas
+  surface: '#F5EFE6',        // Deepened Surface
+  surfaceElevated: '#FFFFFF',// Crisp Card Container
+  card: '#FFFFFF',           // Card Surface
+  text: '#111814',           // Deep Obsidian Charcoal (high contrast)
+  textSecondary: '#445147',  // Stronger Slate Body Text
+  textTertiary: '#6F7D73',   // Muted Hint Text
+  border: '#CEC4B6',         // Distinct Warm Border
+  borderLight: '#DCD4C7',    // Soft Inner Border
+  error: '#A82828',          // Deep Crimson Red
+  errorLight: '#FBE8E8',     // Red Container Tint
+  success: '#1F4A38',        // Deep Forest Success
+  successLight: '#C5D4C7',   // Mist Tint
+  warning: '#A06D1A',        // Darker Amber / Bronze
+  warningLight: '#FDF0D5',   // Amber Tint
+  stockGreen: '#1F4A38',     // Deep Forest
+  stockYellow: '#A06D1A',    // Dark Amber
+  stockRed: '#A82828',       // Deep Crimson
+  tabBar: '#F5EFE6',         // Deepened Dock Surface
+  tabBarBorder: '#CEC4B6',   // Dock Border
+  statusBar: '#ECE5DB',      // Darker Linen Status Bar
+  gradient: ['#1A3D2F', '#0C2017'], // Deep Luxurious Finora Emerald Gradient
+  shadow: 'rgba(25, 45, 34, 0.18)', // Darker, punchier shadow
 };
 
 export const darkColors: ThemeColors = {
-  primary: '#448A7A',        // Muted Forest Teal
-  primaryLight: '#5CA695',
-  primaryDark: '#1B473D',
-  accent: '#7A98C7',         // Muted Cobalt Blue
-  accentLight: '#A5C5FD',
-  background: '#131816',     // Deep Ledger Charcoal
-  surface: '#1A211D',        // Dark Surface
-  surfaceElevated: '#222A25',
-  card: '#1A211D',
-  text: '#E7EAE6',           // Soft Off-White
-  textSecondary: '#A0A8A3',  // Subdued Slate
-  textTertiary: '#646E68',
-  border: '#2E3832',         // Hairline Dark Border
-  borderLight: '#242C27',
-  error: '#E57373',
-  errorLight: '#381616',
-  success: '#448A7A',
-  successLight: '#18302A',
-  warning: '#D4A359',
-  warningLight: '#382A14',
-  stockGreen: '#448A7A',
-  stockYellow: '#D4A359',
-  stockRed: '#E57373',
-  tabBar: '#131816',
-  tabBarBorder: '#2E3832',
-  statusBar: '#131816',
-  gradient: ['#1A211D', '#131816'],
-  shadow: 'rgba(0, 0, 0, 0.4)',
+  primary: '#34805F',        // Luminous Deep Emerald
+  primaryLight: '#4E9F7B',   // Forest Glow
+  primaryDark: '#09150F',    // Pitch Forest
+  accent: '#9E8C78',         // Muted Sand
+  accentLight: '#263B30',    // Dark Forest Mist
+  background: '#0B100D',     // Obsidian Forest Charcoal (true deep dark)
+  surface: '#121814',        // Deep Surface Card
+  surfaceElevated: '#1A231D',// Elevated Container
+  card: '#121814',           // Card Dark
+  text: '#EDF3EE',           // Clean Crisp Off-White
+  textSecondary: '#94A398',  // Soft Grey Sage
+  textTertiary: '#5C6C61',   // Dark Border/Text
+  border: '#1F2B23',         // Subtle Dark Border
+  borderLight: '#17201A',    // Dark Divider
+  error: '#E56565',          // Clear Dark Red
+  errorLight: '#331515',     // Dark Red Tint
+  success: '#34805F',        // Dark Emerald Success
+  successLight: '#14291E',   // Forest Tint
+  warning: '#C99342',        // Warm Amber
+  warningLight: '#30220E',
+  stockGreen: '#34805F',
+  stockYellow: '#C99342',
+  stockRed: '#E56565',
+  tabBar: '#121814',         // Obsidian Dock
+  tabBarBorder: '#1F2B23',
+  statusBar: '#0B100D',
+  gradient: ['#163225', '#08130D'], // Pitch Emerald to Obsidian
+  shadow: 'rgba(0, 0, 0, 0.65)',
 };
-

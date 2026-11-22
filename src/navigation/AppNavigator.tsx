@@ -217,13 +217,14 @@ function MainTabs() {
   const { isBoss } = useAuthStore();
   const insets = useSafeAreaInsets();
   const showPurchasesTab = isBoss();
-  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 10);
-  const tabBarHeight = 64 + bottomInset;
+  const bottomMargin = Platform.OS === 'android' ? 14 : Math.max(insets.bottom, 12);
+  const tabBarHeight = 64;
 
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         animation: 'shift',
         transitionSpec: {
           animation: 'timing',
@@ -251,21 +252,31 @@ function MainTabs() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textTertiary,
         tabBarStyle: {
-          backgroundColor: colors.tabBar,
-          borderTopColor: colors.tabBarBorder,
-          borderTopWidth: 1,
+          position: 'absolute',
+          bottom: bottomMargin,
+          left: 18,
+          right: 18,
           height: tabBarHeight,
+          borderRadius: 32,
+          backgroundColor: colors.tabBar,
+          borderWidth: 1,
+          borderColor: colors.border,
           paddingTop: 8,
-          paddingBottom: bottomInset,
+          paddingBottom: 8,
+          shadowColor: '#1F2922',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.12,
+          shadowRadius: 16,
+          elevation: 10,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '700',
-          letterSpacing: 0.3,
-          marginBottom: Platform.OS === 'android' ? 4 : 2,
+          letterSpacing: 0.2,
+          marginBottom: 2,
         },
         tabBarIconStyle: {
-          marginTop: 2,
+          marginTop: 0,
         },
       }}
     >
@@ -293,8 +304,28 @@ function MainTabs() {
         name="Cases"
         component={CasesStack}
         options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="archive-arrow-down-outline" size={size} color={color} />
+          tabBarLabel: 'Convert',
+          tabBarIcon: ({ color, size, focused }) => (
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: focused ? colors.primary : colors.primaryLight,
+                justifyContent: 'center',
+                alignItems: 'center',
+                marginTop: -14,
+                shadowColor: colors.primaryDark,
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.25,
+                shadowRadius: 6,
+                elevation: 6,
+                borderWidth: 3,
+                borderColor: colors.tabBar,
+              }}
+            >
+              <MaterialCommunityIcons name="plus" size={24} color="#FFFFFF" />
+            </View>
           ),
         }}
       />
