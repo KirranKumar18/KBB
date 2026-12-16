@@ -1,22 +1,20 @@
-import { demoEnabled } from '../services/supabase';
-import Brand from '../components/Brand';
-import { heading } from '../theme';
-import React, { useState } from 'react';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
+import Brand from '../components/Brand';
+import { MobileField } from '../components/mobile-form';
+import { demoEnabled } from '../services/supabase';
 import { useAuthStore } from '../store/useAuthStore';
+import { useTheme } from '../theme/ThemeContext';
 import { UserRole } from '../types';
 
 export default function LoginScreen({ navigation, route }: any) {
@@ -24,7 +22,6 @@ export default function LoginScreen({ navigation, route }: any) {
   const { signIn, signUp, loginAsDemo, isLoading, error, clearError } = useAuthStore();
 
   const isSignUp = route.name === 'Register';
-  const [selectedRole, setSelectedRole] = useState<UserRole>('boss');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -65,295 +62,21 @@ export default function LoginScreen({ navigation, route }: any) {
 
   const displayedError = localError || error;
 
-  return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.surface }]}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Brand />
-          <View style={styles.card}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>
-              {isSignUp ? 'New staff account' : 'Sign in'}
-            </Text>
-
-            {/* Error Message */}
-            {displayedError ? (
-              <View style={[styles.errorBox, { backgroundColor: colors.errorLight + '20', borderColor: colors.error }]}>
-                <MaterialCommunityIcons name="alert-circle" size={18} color={colors.error} />
-                <Text style={[styles.errorText, { color: colors.error }]}>{displayedError}</Text>
-              </View>
-            ) : null}
-
-            {/* Name / Username Field */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Username</Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                ]}
-              >
-                <MaterialCommunityIcons name="account-outline" size={20} color={colors.textTertiary} style={styles.inputIcon} />
-                <TextInput
-                  style={[styles.input, { color: colors.text }]}
-                  placeholder="Enter your username"
-                  placeholderTextColor={colors.textTertiary}
-                  value={username}
-                  onChangeText={(text) => {
-                    setUsername(text);
-                    if (localError) setLocalError(null);
-                  }}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              </View>
-            </View>
-
-            {/* Password Field */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Password</Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                ]}
-              >
-                <MaterialCommunityIcons name="lock-outline" size={20} color={colors.textTertiary} style={styles.inputIcon} />
-                <TextInput
-                  style={[styles.input, { color: colors.text }]}
-                  placeholder="Enter password"
-                  placeholderTextColor={colors.textTertiary}
-                  value={password}
-                  onChangeText={(text) => {
-                    setPassword(text);
-                    if (localError) setLocalError(null);
-                  }}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  accessibilityLabel={showPassword ? "Hide password" : "Show password"}
-                  onPress={() => setShowPassword(!showPassword)}
-                  style={styles.eyeIcon}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <MaterialCommunityIcons
-                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={20}
-                    color={colors.textTertiary}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Submit Button */}
-            <TouchableOpacity
-              style={[
-                styles.submitBtn,
-                { backgroundColor: colors.primary, opacity: isLoading ? 0.7 : 1 },
-              ]}
-              onPress={handleSubmit}
-              disabled={isLoading}
-              activeOpacity={0.85}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <>
-                  <Text style={styles.submitBtnText}>{isSignUp ? 'Create account' : 'Sign in'}</Text>
-                  <MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" />
-                </>
-              )}
-            </TouchableOpacity>
-
-            {/* Toggle create staff credentials */}
-            <TouchableOpacity
-              disabled={isLoading} accessibilityRole="button"
-              style={{ alignItems: 'center', paddingVertical: 16 }}
-              onPress={() => {
-                if (isSignUp) navigation.goBack();
-                else navigation.navigate('Register');
-                setLocalError(null);
-                clearError();
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '600' }}>
-                {isSignUp ? 'Back to sign in' : 'Create a staff account'}
-              </Text>
-            </TouchableOpacity>
-
-            {!isSignUp && demoEnabled && <>
-            <View style={styles.dividerRow}>
-              <View style={[styles.dividerLine, { backgroundColor: colors.borderLight }]} />
-              <Text style={[styles.dividerText, { color: colors.textTertiary }]}>Local demo — changes stay on this device</Text>
-              <View style={[styles.dividerLine, { backgroundColor: colors.borderLight }]} />
-            </View>
-
-            {/* Quick Role Login Buttons */}
-            <View style={styles.quickLoginRow}>
-              <TouchableOpacity
-                style={[
-                  styles.roleButton,
-                  {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.primary,
-                  },
-                ]}
-                disabled={isLoading} accessibilityRole="button"
-                onPress={() => handleQuickLogin('boss')}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="shield-crown" size={20} color={colors.primary} />
-                <View style={styles.roleButtonTextContainer}>
-                  <Text style={[styles.roleButtonTitle, { color: colors.primary }]}>Boss</Text>
-                  <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Full access</Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.roleButton,
-                  {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.accent,
-                  },
-                ]}
-                disabled={isLoading} accessibilityRole="button"
-                onPress={() => handleQuickLogin('manager')}
-                activeOpacity={0.8}
-              >
-                <MaterialCommunityIcons name="account-tie" size={20} color={colors.accent} />
-                <View style={styles.roleButtonTextContainer}>
-                  <Text style={[styles.roleButtonTitle, { color: colors.accent }]}>Manager</Text>
-                  <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Limited access</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            </>}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
+  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 24, paddingTop: 32, paddingBottom: 36, gap: 28, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+        <Brand />
+        <View style={{ gap: 8 }}><Text accessibilityRole="header" style={{ color: colors.text, fontSize: 29, fontWeight: '700' }}>{isSignUp ? 'Create your account' : 'Welcome back'}</Text><Text style={{ color: colors.textSecondary, fontSize: 15, lineHeight: 23 }}>{isSignUp ? 'The owner will approve your staff access.' : 'Sign in to manage your inventory and production.'}</Text></View>
+        <View style={{ padding: 20, gap: 18, backgroundColor: colors.card, borderRadius: 20 }}>
+          {!!displayedError && <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>{displayedError}</Text>}
+          <MobileField label="Email or username" value={username} onChangeText={value => { setUsername(value); setLocalError(null); clearError(); }} autoCapitalize="none" autoCorrect={false} autoComplete="username" editable={!isLoading} placeholder="Your staff login" />
+          <MobileField label="Password" value={password} onChangeText={value => { setPassword(value); setLocalError(null); clearError(); }} secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete={isSignUp ? 'new-password' : 'current-password'} editable={!isLoading} returnKeyType="go" onSubmitEditing={handleSubmit} placeholder="Enter password" />
+          <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: showPassword }} onPress={() => setShowPassword(value => !value)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 }}><MaterialCommunityIcons name={showPassword ? 'checkbox-marked' : 'checkbox-blank-outline'} size={22} color={colors.primary} /><Text style={{ color: colors.textSecondary }}>Show password</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" disabled={isLoading} onPress={handleSubmit} style={{ minHeight: 54, padding: 14, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', opacity: isLoading ? 0.6 : 1 }}>{isLoading ? <ActivityIndicator color="#FFF" /> : <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '700' }}>{isSignUp ? 'Create account' : 'Sign in'}</Text>}</TouchableOpacity>
+        </View>
+        <TouchableOpacity accessibilityRole="button" disabled={isLoading} onPress={() => { clearError(); setLocalError(null); isSignUp ? navigation.goBack() : navigation.navigate('Register'); }} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.primary, fontWeight: '600' }}>{isSignUp ? 'Back to sign in' : 'New staff? Create an account'}</Text></TouchableOpacity>
+        {!isSignUp && demoEnabled && <View style={{ gap: 14 }}><Text style={{ color: colors.text, fontSize: 16, fontWeight: '600' }}>Try the app instantly</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{(['boss', 'manager'] as const).map(role => <TouchableOpacity key={role} accessibilityRole="button" disabled={isLoading} onPress={() => handleQuickLogin(role)} style={{ flexGrow: 1, flexBasis: 120, minHeight: 54, padding: 12, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.primary, fontWeight: '700', fontSize: 15 }}>{role === 'boss' ? 'Owner demo' : 'Manager demo'}</Text></TouchableOpacity>)}</View><Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 19 }}>Demo changes stay on this phone.</Text></View>}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 24, width: '100%', maxWidth: 480, alignSelf: 'center',
-  },
-  card: { marginTop: 36 },
-  cardTitle: { ...heading, fontSize: 28, marginBottom: 24 },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginBottom: 16,
-    gap: 8,
-  },
-  errorText: {
-    fontSize: 13,
-    flex: 1,
-    fontWeight: '500',
-  },
-  inputGroup: {
-    marginBottom: 16,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 6,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 10,
-    borderWidth: 1,
-    minHeight: 52,
-    paddingHorizontal: 12,
-  },
-  inputIcon: {
-    marginRight: 10,
-  },
-  input: {
-    flex: 1,
-    fontSize: 15,
-  },
-  eyeIcon: {
-    padding: 4,
-  },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 52,
-    borderRadius: 10,
-    marginTop: 8,
-    gap: 8,
-  },
-  submitBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 20,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    marginHorizontal: 12,
-  },
-  quickLoginRow: {
-    flexWrap: 'wrap',
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 18,
-  },
-  roleButton: {
-    flexGrow: 1, flexBasis: 125,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    gap: 8,
-  },
-  roleButtonTextContainer: {
-    flex: 1,
-  },
-  roleButtonTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  roleButtonDesc: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-});

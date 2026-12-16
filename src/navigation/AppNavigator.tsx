@@ -1,3 +1,4 @@
+import MobileDock, { mobileDockRoutes } from '../components/mobile-dock';
 import StaffAccessScreen from '../screens/StaffAccessScreen';
 import ImportInventoryScreen from '../screens/ImportInventoryScreen';
 import React from 'react';
@@ -43,7 +44,8 @@ function FeatureBackBoundary({ children, navigation, route }: any) {
     });
     return () => listener.remove();
   }, [navigation, route.name]));
-  return <SafeAreaView edges={['bottom', 'left', 'right']} style={{ flex: 1 }}>{children}</SafeAreaView>;
+  const dock = mobileDockRoutes.has(route.name);
+  return <SafeAreaView edges={dock ? ['left', 'right'] : ['bottom', 'left', 'right']} style={{ flex: 1 }}><View style={{ flex: 1 }}>{children}</View>{dock && <MobileDock navigation={navigation} route={route} />}</SafeAreaView>;
 }
 
 const Stack = createNativeStackNavigator();
@@ -97,9 +99,9 @@ const base = isDark ? DarkTheme : DefaultTheme;
         )}
         screenOptions={({ navigation, route }) => ({
           animation: reduceMotion ? 'none' : Platform.OS === 'ios' ? 'default' : 'fade_from_bottom',
-          headerStyle: { backgroundColor: colors.surface },
+          headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
-          headerTitleStyle: { fontFamily: 'Manrope_700Bold', fontSize: 18 },
+          headerTitleStyle: { fontFamily: 'Manrope_700Bold', fontSize: 17 },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           gestureEnabled: false,
@@ -110,10 +112,10 @@ const base = isDark ? DarkTheme : DefaultTheme;
               <MaterialCommunityIcons name="arrow-left" size={23} color={colors.text} />
             </Pressable>
           ),
-          headerRight: route.name === 'Features' ? undefined : () => (
-            <Pressable accessibilityLabel="Back to overview" accessibilityRole="button"
-              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }} onPress={() => navigation.popToTop()}>
-              <MaterialCommunityIcons name="home-outline" size={22} color={colors.text} />
+          headerRight: () => (
+            <Pressable accessibilityLabel="Open settings" accessibilityRole="button"
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }} onPress={() => navigation.navigate('Settings')}>
+              <MaterialCommunityIcons name="account-circle-outline" size={23} color={colors.text} />
             </Pressable>
           ),
         })}

@@ -1,16 +1,16 @@
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAppAlert } from '../components/AppAlert';
 import DateFieldPicker from '../components/DateFieldPicker';
 import SavedProductionPlans from '../components/SavedProductionPlans';
-import { saveProductionPlan } from '../database/queries/productionPlanQueries';
-import { useAppAlert } from '../components/AppAlert';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
+import { MobileChoice, MobileDateButton, MobileField, MobileForm, MobileSection } from '../components/mobile-form';
 import { CASE_PRODUCTS } from '../constants/cases';
 import { getPlanningStock, type PlanningStock } from '../database/queries/planningQueries';
+import { saveProductionPlan } from '../database/queries/productionPlanQueries';
 import { useAppStore } from '../store/useAppStore';
 import { useTheme } from '../theme/ThemeContext';
-import { layout } from '../theme/layout';
-import { formatDate, formatLocalDate, getToday } from '../utils/dateHelpers';
+import { formatLocalDate, getToday } from '../utils/dateHelpers';
 import { planProduction, reorderSuggestions, USAGE_DAYS } from '../utils/stockPlanning';
 
 const quantity = (value: number) => value.toLocaleString('en-IN', { maximumFractionDigits: 3 });
@@ -24,6 +24,8 @@ export default function InventoryPlanningScreen({ route }: any) {
   const [notes, setNotes] = useState('');
   const [dateField, setDateField] = useState<'production' | 'supply' | null>(null);
   const [saving, setSaving] = useState(false);
+  const [planTab, setPlanTab] = useState<'new' | 'saved'>(route.params?.planId ? 'saved' : 'new');
+  useEffect(() => { if (route.params?.planId) setPlanTab('saved'); }, [route.params?.planId]);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const { colors } = useTheme();
@@ -67,8 +69,6 @@ export default function InventoryPlanningScreen({ route }: any) {
     } catch (error) { setSaveError(error instanceof Error ? error.message : 'Could not save the plan. Please try again.'); }
     finally { setSaving(false); }
   };
-  const card = [styles.card, { backgroundColor: colors.card, borderColor: colors.border }];
-  const input = [styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }];
   const detail = { color: colors.textSecondary, lineHeight: 20 };
 
   if (status !== 'ready') {
@@ -81,97 +81,36 @@ export default function InventoryPlanningScreen({ route }: any) {
     );
   }
 
-  return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView key={section} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {section === 'production' && <SavedProductionPlans selectedId={Number(route.params?.planId) || undefined} />}
-      {section === 'reorder' ? (
-      <View style={card}>
-        <Text style={detail}>Targets use 30 days of stock usage and each item’s low-stock threshold.</Text>
-        <View style={styles.row}>
-          <Text style={[styles.label, styles.grow, { color: colors.text }]}>Days of stock to cover</Text>
-          <TextInput accessibilityLabel="Days of stock to cover" style={input} keyboardType="number-pad" value={coverage} onChangeText={setCoverage} maxLength={3} />
-        </View>
-        {!validCoverage && <Text style={{ color: colors.error }}>Enter a whole number from 1 to 365.</Text>}
-        {validCoverage && suggestions.length === 0 && <Text style={detail}>No active items are at or below their stock target.</Text>}
-        {validCoverage && suggestions.length > 0 && (
-          <Text accessibilityLiveRegion="polite" style={[styles.label, { color: colors.text }]}>
-            {suggestions.length} {suggestions.length === 1 ? 'item needs' : 'items need'} a stock check
-          </Text>
-        )}
-        {suggestions.map(item => (
-          <View key={item.id} style={[styles.item, { borderColor: colors.borderLight }]}>
-            <View style={styles.row}>
-              <Text style={[styles.label, styles.grow, { color: colors.text }]}>{item.name}</Text>
-              <Text style={{ color: item.onHand <= 0 ? colors.error : colors.warning, fontWeight: '700' }}>
-                {item.onHand <= 0 ? 'Out of stock' : item.shortfall > 0 ? 'Below target' : 'At target'}
-              </Text>
-            </View>
-            <Text style={detail}>On hand {quantity(item.onHand)} {item.unit} · Target {quantity(item.target)} {item.unit}</Text>
-            <Text style={detail}>Shortfall {quantity(item.shortfall)} {item.unit}{item.coverDays !== null ? ` · About ${quantity(Math.floor(item.coverDays * 10) / 10)} days left` : ''}</Text>
-          </View>
-        ))}
-      </View>
-      ) : (
-      <View style={card}>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>New production plan</Text>
-        <Text style={detail}>Plan whom to supply and when. Plans add reminders without changing stock.</Text>
-        <Text style={[styles.label, { color: colors.text }]}>Supply to</Text>
-        <TextInput accessibilityLabel="Customer or business to supply" placeholder="Customer or business name" placeholderTextColor={colors.textTertiary} style={[input, { width: '100%', textAlign: 'left' }]} value={customer} onChangeText={setCustomer} maxLength={200} />
-        <Text style={[styles.label, { color: colors.text }]}>Production date</Text>
-        <Pressable accessibilityRole="button" onPress={() => setDateField('production')} style={[input, { width: '100%', justifyContent: 'center' }]}><Text style={{ color: colors.text }}>{formatDate(productionDate)}</Text></Pressable>
-        <Text style={[styles.label, { color: colors.text }]}>Supply date</Text>
-        <Pressable accessibilityRole="button" onPress={() => setDateField('supply')} style={[input, { width: '100%', justifyContent: 'center' }]}><Text style={{ color: colors.text }}>{formatDate(supplyDate)}</Text></Pressable>
-        {dateField && <DateFieldPicker key={dateField} value={dateField === 'production' ? productionDate : supplyDate} onChange={dateField === 'production' ? setProductionDate : setSupplyDate} onClose={() => setDateField(null)} />}
-        <Text style={[styles.label, { color: colors.text }]}>Planned cases</Text>
-        {CASE_PRODUCTS.map(product => (
-          <View key={product.key} style={styles.row}>
-            <View style={styles.grow}>
-              <Text style={[styles.label, { color: colors.text }]}>{product.volumeLabel}</Text>
-              <Text style={detail}>{product.bottlesPerCase} bottles per case</Text>
-            </View>
-            <TextInput
-              accessibilityLabel={`${product.volumeLabel} planned cases`}
-              style={input}
-              keyboardType="number-pad"
-              placeholder="0"
-              placeholderTextColor={colors.textTertiary}
-              value={cases[product.key] ?? ''}
-              onChangeText={value => setCases(prev => ({ ...prev, [product.key]: value }))}
-              maxLength={8}
-            />
-          </View>
-        ))}
-        {production.invalidQuantity && <Text style={{ color: colors.error }}>Use whole numbers of cases for each size.</Text>}
-        {production.missing.length > 0 && <Text style={{ color: colors.error }}>Missing active items: {production.missing.join(', ')}.</Text>}
-        {canProduce && <Text style={{ color: colors.success, fontWeight: '700' }}>Enough preforms and caps for this plan.</Text>}
-        {!production.invalidQuantity && production.materials.map(({ item, quantity: required, shortfall }) => (
-          <View key={item.id} style={[styles.item, { borderColor: colors.borderLight }]}>
-            <Text style={[styles.label, { color: colors.text }]}>{item.name}</Text>
-            <Text style={detail}>Required {quantity(required)} {item.unit} · On hand {quantity(item.onHand)} {item.unit}</Text>
-            {shortfall > 0 && <Text style={{ color: colors.error, fontWeight: '700' }}>Short by {quantity(shortfall)} {item.unit}</Text>}
-          </View>
-        ))}
-        <Text style={[styles.label, { color: colors.text }]}>Delivery details or notes (optional)</Text>
-        <TextInput accessibilityLabel="Delivery details or notes" multiline placeholder="Delivery address, contact or special instructions" placeholderTextColor={colors.textTertiary} style={[input, { width: '100%', textAlign: 'left', minHeight: 88, textAlignVertical: 'top' }]} value={notes} onChangeText={setNotes} maxLength={2000} />
-        {saveError && <Text accessibilityRole="alert" style={{ color: colors.error }}>{saveError}</Text>}
-        <Pressable accessibilityRole="button" disabled={saving} onPress={() => { void save(); }} style={{ minHeight: 50, padding: 14, borderRadius: 12, alignItems: 'center', backgroundColor: colors.primary, opacity: saving ? 0.6 : 1 }}><Text style={{ color: '#FFF', fontWeight: '700' }}>{saving ? 'Saving…' : 'Save plan and reminder'}</Text></Pressable>
-      </View>
-      )}
-      </ScrollView>
-    </View>
-  );
+  const tabs = <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}><MobileChoice label="New plan" selected={planTab === 'new'} onPress={() => setPlanTab('new')} /><MobileChoice label="Saved plans" selected={planTab === 'saved'} onPress={() => setPlanTab('saved')} /></View>;
+  if (section === 'reorder') return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <MobileSection title="Reorder watchlist" hint="Based on recent usage and each item’s stock threshold.">
+      <MobileField label="Days of stock to cover" value={coverage} onChangeText={setCoverage} keyboardType="number-pad" maxLength={3} />
+      {!validCoverage && <Text style={{ color: colors.error }}>Enter a whole number from 1 to 365.</Text>}
+      {validCoverage && !suggestions.length && <Text style={detail}>Stock is above its targets.</Text>}
+      {suggestions.map(item => <View key={item.id} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.borderLight, paddingTop: 14, gap: 6 }}><Text style={{ color: colors.text, fontWeight: '600', fontSize: 16 }}>{item.name}</Text><Text style={{ color: item.onHand <= 0 ? colors.error : colors.warning }}>{item.onHand <= 0 ? 'Out of stock' : 'Below target'}</Text><Text style={detail}>{quantity(item.onHand)} {item.unit} available · {quantity(item.shortfall)} {item.unit} to reorder</Text></View>)}
+    </MobileSection>
+  </ScrollView>;
+  if (planTab === 'saved') return <ScrollView contentContainerStyle={styles.content}>{tabs}<View style={{ height: 20 }} /><SavedProductionPlans selectedId={Number(route.params?.planId) || undefined} /></ScrollView>;
+  return <MobileForm label="Save plan and reminder" onSave={save} saving={saving}>
+    {tabs}
+    <MobileSection title="Who is this for?" hint="This plan appears in your dashboard reminders.">
+      <MobileField label="Supply to" value={customer} onChangeText={setCustomer} placeholder="Customer or business" autoCapitalize="words" maxLength={200} />
+      <MobileDateButton label="Production date" value={productionDate} onPress={() => setDateField('production')} />
+      <MobileDateButton label="Supply date" value={supplyDate} onPress={() => setDateField('supply')} />
+      {dateField && <DateFieldPicker key={dateField} value={dateField === 'production' ? productionDate : supplyDate} onChange={dateField === 'production' ? setProductionDate : setSupplyDate} onClose={() => setDateField(null)} />}
+    </MobileSection>
+    <MobileSection title="Cases to produce" hint="Plans don’t reserve or change stock.">
+      {CASE_PRODUCTS.map(product => <MobileField key={product.key} label={product.volumeLabel} suffix="cases" keyboardType="number-pad" placeholder="0" value={cases[product.key] ?? ''} onChangeText={value => setCases(previous => ({ ...previous, [product.key]: value }))} maxLength={8} />)}
+      {production.invalidQuantity && <Text style={{ color: colors.error }}>Use whole numbers of cases.</Text>}
+      {canProduce && <Text style={{ color: colors.success }}>Enough preforms and caps for this plan.</Text>}
+      {production.materials.filter(item => item.shortfall > 0).map(({ item, shortfall }) => <Text key={item.id} style={{ color: colors.warning, lineHeight: 21 }}>{item.name}: {quantity(shortfall)} {item.unit} short</Text>)}
+      {!!production.missing.length && <Text style={{ color: colors.error }}>Missing materials: {production.missing.join(', ')}</Text>}
+    </MobileSection>
+    <MobileSection title="Delivery notes"><MobileField label="Details (optional)" value={notes} onChangeText={setNotes} multiline placeholder="Address, contact or delivery instructions" maxLength={2000} /></MobileSection>
+    {!!saveError && <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 22 }}>{saveError}</Text>}
+  </MobileForm>;
 }
-
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', padding: layout.gutter, paddingBottom: layout.sectionGap },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
-  card: { borderWidth: 1, borderRadius: layout.cardRadius, padding: layout.gutter, gap: layout.gap },
-  title: { fontSize: 20, fontWeight: '700' },
-  label: { fontWeight: '700', fontSize: 15 },
-  grow: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  input: { width: 90, minHeight: layout.touchTarget, borderWidth: 1, borderRadius: layout.controlRadius, padding: 10, textAlign: 'center', fontSize: 16 },
-  item: { borderTopWidth: 1, paddingTop: 10, gap: 4 },
+  content: { padding: 16, width: '100%', maxWidth: 600, alignSelf: 'center', paddingBottom: 32 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
 });
