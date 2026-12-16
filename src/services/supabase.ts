@@ -13,7 +13,9 @@ export const supabase = createClient(SUPABASE_URL || 'https://unconfigured.inval
   },
 });
 
-export const demoEnabled = process.env.EXPO_PUBLIC_ENABLE_DEMO === 'true';
+// Keep instant demo access available while the app is being developed.
+// Set the flag to false when the owner is ready to retire demo login.
+export const demoEnabled = process.env.EXPO_PUBLIC_ENABLE_DEMO !== 'false';
 export const sharedCacheName = `kbb-shared-${(SUPABASE_URL.split('//')[1]?.split('.')[0] || 'unconfigured').replace(/[^a-z0-9-]/gi, '')}.db`;
 
 export function isSupabaseConfigured(): boolean {

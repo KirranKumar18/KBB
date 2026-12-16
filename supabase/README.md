@@ -18,7 +18,7 @@ The app uses Supabase as the inventory source of truth. SQLite stores a snapshot
 4. Staff register using real accounts. The owner approves managers in **Settings → Staff access**. New accounts cannot grant themselves access. Existing profiles retain their roles and active access when migrating; review those profiles in the SQL Editor if the legacy app allowed untrusted registration.
 5. Sign in on the owner's original device and use **Settings → Import device inventory** once, before entering transactions in the cloud. Import preserves the original database and refuses to merge into an existing shared ledger. Backups remain available in Settings.
 
-Restart/rebuild after changing Expo public environment variables. Native builds need the new Reanimated, Worklets and Crypto dependencies. Demo accounts are disabled by default; `EXPO_PUBLIC_ENABLE_DEMO=true` enables an explicitly device-local demo.
+Restart/rebuild after changing Expo public environment variables. Native builds need the new Reanimated, Worklets and Crypto dependencies. Instant owner and manager demo login stays enabled during development. Demo changes remain device-local. Set `EXPO_PUBLIC_ENABLE_DEMO=false` when demo access is ready to be retired.
 
 ## Synchronization behavior
 
