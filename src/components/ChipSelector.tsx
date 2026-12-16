@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { PreformType } from '../types';
+import { layout } from '../theme/layout';
 
 interface ChipSelectorProps {
   items: PreformType[];
@@ -33,12 +34,15 @@ export default function ChipSelector({
       {label && (
         <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipRow}>
         {items.map((item) => {
           const isSelected = selectedId === item.id;
           return (
-            <TouchableOpacity
+            <Pressable
               key={item.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              android_ripple={{ color: colors.border }}
               style={[
                 styles.chip,
                 {
@@ -47,7 +51,6 @@ export default function ChipSelector({
                 },
               ]}
               onPress={() => handlePress(item.id)}
-              activeOpacity={0.7}
             >
               <Text
                 style={[
@@ -57,7 +60,7 @@ export default function ChipSelector({
               >
                 {item.name}
               </Text>
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
       </ScrollView>
@@ -73,7 +76,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     marginBottom: 8,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   chipRow: {
@@ -83,7 +85,9 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 4,
+    borderRadius: layout.controlRadius,
+    minHeight: layout.touchTarget,
+    overflow: 'hidden',
     borderWidth: 1,
     minWidth: 70,
     alignItems: 'center',

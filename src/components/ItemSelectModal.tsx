@@ -69,8 +69,8 @@ export default function ItemSelectModal({
             </Text>
             <Text style={[styles.triggerSubtext, { color: colors.textSecondary }]}>
               {selectedMaterial.hasMultipleVarieties
-                ? `${selectedMaterial.varieties.length} varieties • Unit: ${selectedMaterial.unit}`
-                : `Single variety • Unit: ${selectedMaterial.unit}`}
+                ? `${selectedMaterial.varieties.length} varieties`
+                : `Single variety`}
             </Text>
           </View>
         </View>
@@ -238,9 +238,8 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   fieldLabel: {
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '700',
-    textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginBottom: 8,
   },

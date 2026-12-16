@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateFieldPicker from '../components/DateFieldPicker';
+import { useAppAlert } from '../components/AppAlert';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
@@ -22,6 +23,7 @@ const REASON_OPTIONS = [
 ];
 
 export default function StockAdjustmentScreen({ navigation }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { triggerRefresh } = useAppStore();
@@ -45,11 +47,11 @@ export default function StockAdjustmentScreen({ navigation }: any) {
   }, [db]);
 
   const handleSave = async () => {
-    if (!selectedTypeId) { Alert.alert('Error', 'Please select a preform size.'); return; }
+    if (!selectedTypeId) { showAlert('Error', 'Please select a preform size.'); return; }
     const qty = parseFloat(quantityDelta);
-    if (!qty || qty <= 0) { Alert.alert('Error', 'Please enter a valid quantity.'); return; }
+    if (!qty || qty <= 0) { showAlert('Error', 'Please enter a valid quantity.'); return; }
     const finalReason = reason === 'Other' ? customReason.trim() : reason;
-    if (!finalReason) { Alert.alert('Error', 'Please select or enter a reason.'); return; }
+    if (!finalReason) { showAlert('Error', 'Please select or enter a reason.'); return; }
 
     setSaving(true);
     try {
@@ -59,7 +61,7 @@ export default function StockAdjustmentScreen({ navigation }: any) {
         const currentStock = await getCurrentStock(db, selectedTypeId);
         if (qty > currentStock) {
           const typeName = preformTypes.find(t => t.id === selectedTypeId)?.name || 'this item';
-          Alert.alert(
+          showAlert(
             'Insufficient Stock',
             `You only have ${currentStock} units of ${typeName} in stock. Cannot remove ${qty} units.`
           );
@@ -71,7 +73,7 @@ export default function StockAdjustmentScreen({ navigation }: any) {
       triggerRefresh();
       navigation.goBack();
     } catch (err) {
-      Alert.alert('Error', 'Failed to save adjustment.');
+      showAlert('Error', 'Failed to save adjustment.');
     } finally {
       setSaving(false);
     }
@@ -81,27 +83,27 @@ export default function StockAdjustmentScreen({ navigation }: any) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <Text style={[styles.description, { color: colors.textSecondary }]}>
-          Use this to correct stock levels after a physical count, damage, or any discrepancy. This is logged separately from purchases/sales.
+          Correct the stock count without recording a sale or purchase.
         </Text>
 
-        <ChipSelector items={preformTypes} selectedId={selectedTypeId} onSelect={setSelectedTypeId} label="Preform Size" />
+        <ChipSelector items={preformTypes} selectedId={selectedTypeId} onSelect={setSelectedTypeId} label="Item" />
 
         {/* Add / Remove Toggle */}
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Adjustment Type</Text>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Adjustment</Text>
         <View style={styles.toggleRow}>
           <TouchableOpacity
             style={[styles.toggleBtn, { backgroundColor: isPositive ? colors.successLight : colors.surfaceElevated, borderColor: isPositive ? colors.success : colors.border }]}
             onPress={() => setIsPositive(true)}
           >
             <MaterialCommunityIcons name="plus-circle" size={20} color={isPositive ? colors.success : colors.textTertiary} />
-            <Text style={[styles.toggleText, { color: isPositive ? colors.success : colors.textSecondary }]}>Add Stock</Text>
+            <Text style={[styles.toggleText, { color: isPositive ? colors.success : colors.textSecondary }]}>Add</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.toggleBtn, { backgroundColor: !isPositive ? colors.errorLight : colors.surfaceElevated, borderColor: !isPositive ? colors.error : colors.border }]}
             onPress={() => setIsPositive(false)}
           >
             <MaterialCommunityIcons name="minus-circle" size={20} color={!isPositive ? colors.error : colors.textTertiary} />
-            <Text style={[styles.toggleText, { color: !isPositive ? colors.error : colors.textSecondary }]}>Remove Stock</Text>
+            <Text style={[styles.toggleText, { color: !isPositive ? colors.error : colors.textSecondary }]}>Remove</Text>
           </TouchableOpacity>
         </View>
 
@@ -145,11 +147,11 @@ export default function StockAdjustmentScreen({ navigation }: any) {
           <MaterialCommunityIcons name="calendar" size={20} color={colors.primary} />
           <Text style={[styles.dateText, { color: colors.text }]}>{formatDate(date)}</Text>
         </TouchableOpacity>
-        {showDatePicker && <DateTimePicker value={new Date(date + 'T00:00:00')} mode="date" onChange={(_, d) => { setShowDatePicker(false); if (d) setDate(d.toISOString().split('T')[0]); }} />}
+        {showDatePicker && <DateFieldPicker value={date} onChange={setDate} onClose={() => setShowDatePicker(false)} />}
 
         <TouchableOpacity style={[styles.saveButton, { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 }]} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
           <MaterialCommunityIcons name="check-circle" size={22} color="#FFF" />
-          <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save Adjustment'}</Text>
+          <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save adjustment'}</Text>
         </TouchableOpacity>
 
         <View style={{ height: 40 }} />

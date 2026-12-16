@@ -207,3 +207,50 @@ export interface StorageInfo {
     adjustments: number;
   }[];
 }
+
+// ─── Operations & Audit Log Types ────────────────────────────────────
+
+export type OperationType = 'all' | 'purchase' | 'sale' | 'conversion' | 'adjustment' | 'system';
+export type OperationAction = 'created' | 'updated' | 'deleted';
+export type OperationStatus = 'active' | 'updated' | 'deleted';
+
+export interface OperationLogEntry {
+  id: string;
+  op_type: 'purchase' | 'sale' | 'conversion' | 'adjustment' | 'system';
+  record_id: number;
+  action: OperationAction;
+  item_name: string;
+  unit_label: string;
+  quantity: number;
+  rate: number;
+  total_amount: number;
+  party: string;
+  details: string;
+  op_date: string;
+  created_at: string;
+  updated_at: string | null;
+  deleted_at: string | null;
+  op_timestamp: string;
+}
+
+export interface OperationsSummary {
+  totalCount: number;
+  purchaseCount: number;
+  purchaseTotalAmount: number;
+  saleCount: number;
+  saleTotalAmount: number;
+  conversionCount: number;
+  conversionCases: number;
+  adjustmentCount: number;
+  deletedCount: number;
+}
+
+export type LogTimeFilter = 'all' | 'today' | 'yesterday' | 'week' | 'month';
+
+export interface OperationLogFilter {
+  type: OperationType;
+  timeFilter: LogTimeFilter;
+  searchText: string;
+  showDeletedOnly?: boolean;
+}
+

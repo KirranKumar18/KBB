@@ -1,3 +1,5 @@
+import Brand from '../components/Brand';
+import { heading } from '../theme';
 import React, { useState } from 'react';
 import {
   View,
@@ -16,11 +18,11 @@ import { useTheme } from '../theme/ThemeContext';
 import { useAuthStore } from '../store/useAuthStore';
 import { UserRole } from '../types';
 
-export default function LoginScreen() {
-  const { colors, isDark } = useTheme();
+export default function LoginScreen({ navigation, route }: any) {
+  const { colors } = useTheme();
   const { signIn, signUp, loginAsDemo, isLoading, error, clearError } = useAuthStore();
 
-  const [isSignUp, setIsSignUp] = useState(false);
+  const isSignUp = route.name === 'Register';
   const [selectedRole, setSelectedRole] = useState<UserRole>('boss');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -63,7 +65,7 @@ export default function LoginScreen() {
   const displayedError = localError || error;
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.surface }]}>
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -73,34 +75,10 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Brand Header */}
-          <View style={styles.brandContainer}>
-            <View style={[styles.iconCircle, { backgroundColor: colors.primaryLight + '25', borderColor: colors.primary }]}>
-              <MaterialCommunityIcons name="factory" size={42} color={colors.primary} />
-            </View>
-            <Text style={[styles.appTitle, { color: colors.text }]}>PREFORM TRACKER</Text>
-            <Text style={[styles.appSubtitle, { color: colors.textSecondary }]}>
-              Inventory & Production Management
-            </Text>
-          </View>
-
-          {/* Card Container */}
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-              },
-            ]}
-          >
+          <Brand />
+          <View style={styles.card}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>
-              {isSignUp ? 'Add New Staff' : 'Sign In'}
-            </Text>
-            <Text style={[styles.cardSubtitle, { color: colors.textTertiary }]}>
-              {isSignUp
-                ? 'Create credentials for a worker or manager'
-                : 'Enter your name and password to access'}
+              {isSignUp ? 'New staff account' : 'Sign in'}
             </Text>
 
             {/* Error Message */}
@@ -114,8 +92,8 @@ export default function LoginScreen() {
             {/* Role Selection when creating staff */}
             {isSignUp && (
               <View style={styles.inputGroup}>
-                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>SELECT ROLE</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Role</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                   <TouchableOpacity
                     style={[
                       styles.roleButton,
@@ -127,7 +105,7 @@ export default function LoginScreen() {
                     onPress={() => setSelectedRole('boss')}
                   >
                     <MaterialCommunityIcons name="shield-crown" size={18} color={colors.primary} />
-                    <View>
+                    <View style={{ flex: 1 }}>
                       <Text style={[styles.roleButtonTitle, { color: colors.text }]}>Boss</Text>
                       <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>All Access</Text>
                     </View>
@@ -144,7 +122,7 @@ export default function LoginScreen() {
                     onPress={() => setSelectedRole('manager')}
                   >
                     <MaterialCommunityIcons name="account-tie" size={18} color={colors.accent} />
-                    <View>
+                    <View style={{ flex: 1 }}>
                       <Text style={[styles.roleButtonTitle, { color: colors.text }]}>Manager</Text>
                       <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Restricted</Text>
                     </View>
@@ -155,7 +133,7 @@ export default function LoginScreen() {
 
             {/* Name / Username Field */}
             <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>NAME / USERNAME</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Username</Text>
               <View
                 style={[
                   styles.inputWrapper,
@@ -165,7 +143,7 @@ export default function LoginScreen() {
                 <MaterialCommunityIcons name="account-outline" size={20} color={colors.textTertiary} style={styles.inputIcon} />
                 <TextInput
                   style={[styles.input, { color: colors.text }]}
-                  placeholder="e.g. boss, manager, or worker1"
+                  placeholder="Enter your username"
                   placeholderTextColor={colors.textTertiary}
                   value={username}
                   onChangeText={(text) => {
@@ -180,7 +158,7 @@ export default function LoginScreen() {
 
             {/* Password Field */}
             <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>PASSWORD</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Password</Text>
               <View
                 style={[
                   styles.inputWrapper,
@@ -201,6 +179,7 @@ export default function LoginScreen() {
                   autoCapitalize="none"
                 />
                 <TouchableOpacity
+                  accessibilityLabel={showPassword ? "Hide password" : "Show password"}
                   onPress={() => setShowPassword(!showPassword)}
                   style={styles.eyeIcon}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -228,7 +207,7 @@ export default function LoginScreen() {
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <>
-                  <Text style={styles.submitBtnText}>{isSignUp ? 'CREATE CREDENTIALS' : 'SIGN IN'}</Text>
+                  <Text style={styles.submitBtnText}>{isSignUp ? 'Create account' : 'Sign in'}</Text>
                   <MaterialCommunityIcons name="arrow-right" size={18} color="#FFFFFF" />
                 </>
               )}
@@ -236,23 +215,25 @@ export default function LoginScreen() {
 
             {/* Toggle create staff credentials */}
             <TouchableOpacity
-              style={{ alignItems: 'center', marginTop: 14 }}
+              disabled={isLoading} accessibilityRole="button"
+              style={{ alignItems: 'center', paddingVertical: 16 }}
               onPress={() => {
-                setIsSignUp(!isSignUp);
+                if (isSignUp) navigation.goBack();
+                else navigation.navigate('Register');
                 setLocalError(null);
                 clearError();
               }}
               activeOpacity={0.7}
             >
               <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '600' }}>
-                {isSignUp ? '← Back to Sign In' : '+ Register new staff credentials'}
+                {isSignUp ? 'Back to sign in' : 'Create a staff account'}
               </Text>
             </TouchableOpacity>
 
-            {/* Divider */}
+            {!isSignUp && <>
             <View style={styles.dividerRow}>
               <View style={[styles.dividerLine, { backgroundColor: colors.borderLight }]} />
-              <Text style={[styles.dividerText, { color: colors.textTertiary }]}>OR QUICK ACCESS</Text>
+              <Text style={[styles.dividerText, { color: colors.textTertiary }]}>Quick access</Text>
               <View style={[styles.dividerLine, { backgroundColor: colors.borderLight }]} />
             </View>
 
@@ -266,13 +247,14 @@ export default function LoginScreen() {
                     borderColor: colors.primary,
                   },
                 ]}
+                disabled={isLoading} accessibilityRole="button"
                 onPress={() => handleQuickLogin('boss')}
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="shield-crown" size={20} color={colors.primary} />
                 <View style={styles.roleButtonTextContainer}>
-                  <Text style={[styles.roleButtonTitle, { color: colors.primary }]}>Boss Mode</Text>
-                  <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Full Access</Text>
+                  <Text style={[styles.roleButtonTitle, { color: colors.primary }]}>Boss</Text>
+                  <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Full access</Text>
                 </View>
               </TouchableOpacity>
 
@@ -284,30 +266,19 @@ export default function LoginScreen() {
                     borderColor: colors.accent,
                   },
                 ]}
+                disabled={isLoading} accessibilityRole="button"
                 onPress={() => handleQuickLogin('manager')}
                 activeOpacity={0.8}
               >
                 <MaterialCommunityIcons name="account-tie" size={20} color={colors.accent} />
                 <View style={styles.roleButtonTextContainer}>
-                  <Text style={[styles.roleButtonTitle, { color: colors.accent }]}>Manager Mode</Text>
-                  <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Restricted Access</Text>
+                  <Text style={[styles.roleButtonTitle, { color: colors.accent }]}>Manager</Text>
+                  <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Limited access</Text>
                 </View>
               </TouchableOpacity>
             </View>
 
-            {/* Role Info Box */}
-            <View style={[styles.infoBox, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
-              <Text style={[styles.infoTitle, { color: colors.textSecondary }]}>Access Rules:</Text>
-              <Text style={[styles.infoItem, { color: colors.textTertiary }]}>
-                • <Text style={{ fontWeight: '700', color: colors.text }}>Boss:</Text> Purchases, Sales, Stock Adjustments, Reports & Full Settings.
-              </Text>
-              <Text style={[styles.infoItem, { color: colors.textTertiary }]}>
-                • <Text style={{ fontWeight: '700', color: colors.text }}>Manager:</Text> Sales and Stock Updates only.
-              </Text>
-              <Text style={[styles.infoItem, { color: colors.primary, marginTop: 6, fontWeight: '600' }]}>
-                Default Accounts: boss / boss123 • manager / manager123
-              </Text>
-            </View>
+            </>}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -325,51 +296,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
+    padding: 24, width: '100%', maxWidth: 480, alignSelf: 'center',
   },
-  brandContainer: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  iconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  appTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-  },
-  appSubtitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    marginTop: 4,
-    letterSpacing: 0.2,
-  },
-  card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  cardTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  cardSubtitle: {
-    fontSize: 13,
-    marginBottom: 20,
-  },
+  card: { marginTop: 36 },
+  cardTitle: { ...heading, fontSize: 28, marginBottom: 24 },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -388,9 +318,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 14,
+    fontWeight: '600',
     marginBottom: 6,
   },
   inputWrapper: {
@@ -398,7 +327,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 10,
     borderWidth: 1,
-    height: 48,
+    minHeight: 52,
     paddingHorizontal: 12,
   },
   inputIcon: {
@@ -415,7 +344,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48,
+    minHeight: 52,
     borderRadius: 10,
     marginTop: 8,
     gap: 8,
@@ -442,12 +371,13 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
   },
   quickLoginRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 12,
     marginBottom: 18,
   },
   roleButton: {
-    flex: 1,
+    flexGrow: 1, flexBasis: 125,
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
@@ -464,23 +394,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   roleButtonDesc: {
-    fontSize: 10,
+    fontSize: 12,
     marginTop: 1,
-  },
-  infoBox: {
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 4,
-  },
-  infoTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    marginBottom: 2,
-  },
-  infoItem: {
-    fontSize: 11,
-    lineHeight: 16,
   },
 });

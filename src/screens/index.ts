@@ -13,3 +13,4 @@ export { default as CasesScreen } from './CasesScreen';
 export { default as AddCaseScreen } from './AddCaseScreen';
 export { default as ManagePreformTypesScreen } from './ManagePreformTypesScreen';
 export { default as ManageStorageScreen } from './ManageStorageScreen';
+export { default as OperationsLogScreen } from './OperationsLogScreen';

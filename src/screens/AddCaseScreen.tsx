@@ -7,18 +7,17 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
-  Alert,
   KeyboardAvoidingView,
   ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateFieldPicker from '../components/DateFieldPicker';
+import { useAppAlert } from '../components/AppAlert';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
 import { getToday, formatDate } from '../utils/dateHelpers';
 import { formatNumber } from '../utils/formatCurrency';
-import { AppHeader } from '../components';
 import { CASE_PRODUCTS, CaseProductConfig, getCaseProductConfig } from '../constants/cases';
 import {
   recordCaseConversion,
@@ -26,6 +25,7 @@ import {
 } from '../database/queries/caseQueries';
 
 export default function AddCaseScreen({ navigation, route }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { triggerRefresh } = useAppStore();
@@ -90,22 +90,22 @@ export default function AddCaseScreen({ navigation, route }: any) {
 
   const handleSaveConversion = async () => {
     if (numCases <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid number of cases (at least 1).');
+      showAlert('Validation Error', 'Please enter a valid number of cases (at least 1).');
       return;
     }
 
     if (!materials.bottleType) {
-      Alert.alert('Missing Item', `Finished bottle "${selectedProduct.bottleName}" not found in database.`);
+      showAlert('Missing Item', `Finished bottle "${selectedProduct.bottleName}" not found in database.`);
       return;
     }
 
     if (!materials.preformType) {
-      Alert.alert('Missing Raw Material', `Preform "${selectedProduct.preformDbName}" not found in raw materials inventory.`);
+      showAlert('Missing Raw Material', `Preform "${selectedProduct.preformDbName}" not found in raw materials inventory.`);
       return;
     }
 
     if (!materials.capType) {
-      Alert.alert('Missing Raw Material', `Cap was not found in raw materials inventory.`);
+      showAlert('Missing Raw Material', `Cap was not found in raw materials inventory.`);
       return;
     }
 
@@ -126,7 +126,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
         );
       }
 
-      Alert.alert(
+      showAlert(
         'Insufficient Raw Materials',
         `Warning: You do not have enough raw materials in stock:\n\n${warningParts.join(
           '\n'
@@ -167,14 +167,14 @@ export default function AddCaseScreen({ navigation, route }: any) {
       });
 
       triggerRefresh();
-      Alert.alert(
-        'Success',
-        `Successfully converted ${numCases} case${numCases > 1 ? 's' : ''} (${totalBottles} bottles of ${selectedProduct.volumeLabel})!\n\nDeducted:\n• ${requiredPreforms} Preforms\n• ${requiredCaps} Caps`,
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      navigation.goBack();
+      showAlert(
+        'Conversion Saved',
+        `Converted ${numCases} case${numCases === 1 ? '' : 's'} (${totalBottles} bottles of ${selectedProduct.volumeLabel}).\n\nDeducted ${requiredPreforms} preforms and ${requiredCaps} caps.`
       );
     } catch (err: any) {
       console.error('Case conversion error:', err);
-      Alert.alert('Error', 'Failed to record case conversion: ' + (err?.message || String(err)));
+      showAlert('Error', 'Failed to record case conversion: ' + (err?.message || String(err)));
     } finally {
       setSaving(false);
     }
@@ -185,14 +185,6 @@ export default function AddCaseScreen({ navigation, route }: any) {
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <AppHeader
-        title="CONVERT TO CASES"
-        rightAction={
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.closeBtn}>
-            <MaterialCommunityIcons name="close" size={24} color={colors.text} />
-          </TouchableOpacity>
-        }
-      />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -200,11 +192,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
         showsVerticalScrollIndicator={false}
       >
         {/* Step 1: Select Bottle Size */}
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>1. SELECT BOTTLE SIZE</Text>
-        <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-          Choose the standard bottle size to convert raw materials into cases.
-        </Text>
-
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Bottle size</Text>
         <View style={styles.productGrid}>
           {CASE_PRODUCTS.map((prod) => {
             const isSelected = prod.key === selectedProduct.key;
@@ -216,32 +204,16 @@ export default function AddCaseScreen({ navigation, route }: any) {
                 style={[
                   styles.productCard,
                   {
-                    backgroundColor: isSelected ? colors.surfaceElevated : colors.surface,
+                    backgroundColor: isSelected ? colors.primary : colors.surface,
                     borderColor: isSelected ? colors.primary : colors.border,
                     borderWidth: isSelected ? 2 : 1,
                   },
                 ]}
               >
-                <View
-                  style={[
-                    styles.productIconCircle,
-                    { backgroundColor: isSelected ? prod.badgeColor : colors.borderLight },
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={prod.icon as any}
-                    size={22}
-                    color={isSelected ? '#FFFFFF' : colors.textSecondary}
-                  />
-                </View>
-
-                <Text style={[styles.productName, { color: colors.text }]}>{prod.volumeLabel}</Text>
-                
-                <View style={[styles.unitBadge, { backgroundColor: prod.lightColor }]}>
-                  <Text style={[styles.unitBadgeText, { color: prod.badgeColor }]}>
-                    {prod.bottlesPerCase} bottles / case
-                  </Text>
-                </View>
+                <Text style={[styles.productName, { color: isSelected ? '#FFF' : colors.text }]}>{prod.volumeLabel}</Text>
+                <Text style={{ fontSize: 13, color: isSelected ? '#FFF' : colors.textSecondary }}>
+                  {prod.bottlesPerCase} per case
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -249,15 +221,11 @@ export default function AddCaseScreen({ navigation, route }: any) {
 
         {/* Step 2: Enter Number of Cases */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.cardHeaderTitle, { color: colors.text }]}>2. NUMBER OF CASES</Text>
-          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary, marginBottom: 12 }]}>
-            Standard unit: {bottlesPerCase} bottles per case
-          </Text>
-
+          <Text style={[styles.cardHeaderTitle, { color: colors.text }]}>Number of cases</Text>
           <View style={styles.qtyRow}>
             <TouchableOpacity
               style={[styles.stepperBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleStepCases(-1)}
+              accessibilityLabel="Decrease cases" onPress={() => handleStepCases(-1)}
             >
               <MaterialCommunityIcons name="minus" size={24} color={colors.text} />
             </TouchableOpacity>
@@ -280,7 +248,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
 
             <TouchableOpacity
               style={[styles.stepperBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              onPress={() => handleStepCases(1)}
+              accessibilityLabel="Increase cases" onPress={() => handleStepCases(1)}
             >
               <MaterialCommunityIcons name="plus" size={24} color={colors.text} />
             </TouchableOpacity>
@@ -310,17 +278,17 @@ export default function AddCaseScreen({ navigation, route }: any) {
           <View style={styles.summaryHeader}>
             <MaterialCommunityIcons name="calculator-variant" size={22} color={colors.primary} />
             <Text style={[styles.summaryTitle, { color: colors.primary }]}>
-              CONVERSION SUMMARY
+              Conversion summary
             </Text>
           </View>
 
           <View style={styles.outputRow}>
             <View>
               <Text style={[styles.outputLabel, { color: colors.textSecondary }]}>
-                Finished Product Output:
+                Output
               </Text>
               <Text style={[styles.outputCases, { color: colors.text }]}>
-                {formatNumber(numCases)} Cases{' '}
+                {numCases.toLocaleString('en-IN')} {numCases === 1 ? 'Case' : 'Cases'}{' '}
                 <Text style={{ fontSize: 16, fontWeight: '500', color: colors.textSecondary }}>
                   ({formatNumber(totalBottles)} bottles)
                 </Text>
@@ -331,7 +299,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
           <Text style={[styles.subHeading, { color: colors.textSecondary }]}>
-            RAW MATERIALS TO BE DEDUCTED:
+            Materials needed
           </Text>
 
           {loadingMaterials ? (
@@ -342,12 +310,12 @@ export default function AddCaseScreen({ navigation, route }: any) {
               <View style={[styles.materialRow, { borderColor: colors.border }]}>
                 <View style={styles.matIconName}>
                   <MaterialCommunityIcons name="bottle-tonic-outline" size={20} color={colors.primary} />
-                  <View style={{ marginLeft: 10 }}>
+                  <View style={{ marginLeft: 10, flexShrink: 1 }}>
                     <Text style={[styles.matName, { color: colors.text }]}>
                       {materials.preformType?.name || selectedProduct.preformDbName}
                     </Text>
                     <Text style={[styles.matStock, { color: colors.textSecondary }]}>
-                      Available stock: {formatNumber(materials.preformType?.currentStock ?? 0)} Nos
+                      Available {formatNumber(materials.preformType?.currentStock ?? 0)} Nos
                     </Text>
                   </View>
                 </View>
@@ -365,10 +333,10 @@ export default function AddCaseScreen({ navigation, route }: any) {
               <View style={[styles.materialRow, { borderColor: colors.border }]}>
                 <View style={styles.matIconName}>
                   <MaterialCommunityIcons name="circle-slice-8" size={20} color="#0D9488" />
-                  <View style={{ marginLeft: 10 }}>
+                  <View style={{ marginLeft: 10, flexShrink: 1 }}>
                     <Text style={[styles.matName, { color: colors.text }]}>Cap</Text>
                     <Text style={[styles.matStock, { color: colors.textSecondary }]}>
-                      Available stock: {formatNumber(materials.capType?.currentStock ?? 0)} Nos
+                      Available {formatNumber(materials.capType?.currentStock ?? 0)} Nos
                     </Text>
                   </View>
                 </View>
@@ -387,7 +355,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
 
         {/* Step 4: Date & Notes */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.cardHeaderTitle, { color: colors.text }]}>3. DATE & NOTES</Text>
+          <Text style={[styles.cardHeaderTitle, { color: colors.text }]}>Date and notes</Text>
 
           {/* Date Picker */}
           <TouchableOpacity
@@ -402,17 +370,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
           </TouchableOpacity>
 
           {showDatePicker && (
-            <DateTimePicker
-              value={new Date(date + 'T00:00:00')}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onChange={(_, selectedDate) => {
-                setShowDatePicker(false);
-                if (selectedDate) {
-                  setDate(selectedDate.toISOString().split('T')[0]);
-                }
-              }}
-            />
+            <DateFieldPicker value={date} onChange={setDate} onClose={() => setShowDatePicker(false)} />
           )}
 
           {/* Notes */}
@@ -425,7 +383,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
                 color: colors.text,
               },
             ]}
-            placeholder="Add optional notes (e.g. Shift 1 production, Batch #12)..."
+            placeholder="Shift or batch notes (optional)"
             placeholderTextColor={colors.textTertiary}
             value={notes}
             onChangeText={setNotes}
@@ -450,7 +408,7 @@ export default function AddCaseScreen({ navigation, route }: any) {
             <>
               <MaterialCommunityIcons name="archive-arrow-down" size={22} color="#FFFFFF" />
               <Text style={styles.submitButtonText}>
-                CONVERT {formatNumber(numCases)} CASES ({formatNumber(totalBottles)} BOTTLES)
+                Convert {numCases.toLocaleString('en-IN')} {numCases === 1 ? 'case' : 'cases'}
               </Text>
             </>
           )}
@@ -465,55 +423,13 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 40,
   },
-  closeBtn: {
-    padding: 6,
-  },
   sectionTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontSize: 16, fontFamily: 'Manrope_700Bold',
     marginBottom: 4,
   },
-  sectionSubtitle: {
-    fontSize: 13,
-    marginBottom: 14,
-  },
-  productGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 12,
-    marginBottom: 20,
-  },
-  productCard: {
-    width: '48%',
-    borderRadius: 12,
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  productIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  productName: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  unitBadge: {
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  unitBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginVertical: 16 },
+  productCard: { flexGrow: 1, flexBasis: '45%', alignItems: 'center', padding: 12, borderRadius: 12, gap: 4, borderWidth: 1 },
+  productName: { fontSize: 16, fontWeight: '700' },
   card: {
     borderRadius: 14,
     padding: 16,
@@ -521,9 +437,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   cardHeaderTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 16, fontFamily: 'Manrope_700Bold',
     marginBottom: 4,
   },
   qtyRow: {
@@ -541,6 +455,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   qtyInput: {
+    minWidth: 0, width: 0,
     flex: 1,
     marginHorizontal: 12,
     height: 48,
@@ -551,12 +466,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   chipsRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,
     marginTop: 6,
   },
   chip: {
+    minHeight: 42, justifyContent: 'center',
     borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 12,
@@ -572,9 +489,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   summaryTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontSize: 16, fontFamily: 'Manrope_700Bold',
     marginLeft: 8,
   },
   outputRow: {
@@ -603,12 +518,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   materialRow: {
+    flexWrap: 'wrap', gap: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 6,
   },
   matIconName: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,

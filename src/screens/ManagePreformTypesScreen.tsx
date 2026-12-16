@@ -69,7 +69,7 @@ export default function ManagePreformTypesScreen() {
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
           <Text style={[styles.description, { color: colors.textSecondary }]}>
-            Add new preform sizes or deactivate existing ones. Deactivated sizes won't appear in forms but existing data is preserved.
+            Set low-stock alerts or hide unused items. Hidden items stay in past records.
           </Text>
         }
         renderItem={({ item }) => (
@@ -96,15 +96,15 @@ export default function ManagePreformTypesScreen() {
                   </Text>
                 </View>
                 <View style={styles.cardActions}>
-                  <TouchableOpacity onPress={() => { setEditId(item.id); setEditName(item.name); setEditThreshold(String(item.low_stock_threshold)); }}>
+                  <TouchableOpacity style={styles.action} accessibilityLabel={"Edit " + item.name} onPress={() => { setEditId(item.id); setEditName(item.name); setEditThreshold(String(item.low_stock_threshold)); }}>
                     <MaterialCommunityIcons name="pencil-outline" size={20} color={colors.primary} />
                   </TouchableOpacity>
                   {item.active ? (
-                    <TouchableOpacity onPress={() => setDeactivateId(item.id)}>
+                    <TouchableOpacity style={styles.action} accessibilityLabel={"Deactivate " + item.name} onPress={() => setDeactivateId(item.id)}>
                       <MaterialCommunityIcons name="eye-off-outline" size={20} color={colors.warning} />
                     </TouchableOpacity>
                   ) : (
-                    <TouchableOpacity onPress={() => handleReactivate(item.id)}>
+                    <TouchableOpacity style={styles.action} accessibilityLabel={"Reactivate " + item.name} onPress={() => handleReactivate(item.id)}>
                       <MaterialCommunityIcons name="eye-outline" size={20} color={colors.success} />
                     </TouchableOpacity>
                   )}
@@ -130,7 +130,7 @@ export default function ManagePreformTypesScreen() {
           ) : (
             <TouchableOpacity style={[styles.addBtn, { borderColor: colors.primary }]} onPress={() => setShowAdd(true)}>
               <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.primary} />
-              <Text style={[styles.addBtnText, { color: colors.primary }]}>Add New Size</Text>
+              <Text style={[styles.addBtnText, { color: colors.primary }]}>Add size</Text>
             </TouchableOpacity>
           )
         }
@@ -148,13 +148,14 @@ const styles = StyleSheet.create({
   card: { borderRadius: 14, padding: 16, marginBottom: 10, borderWidth: 1 },
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardInfo: { flex: 1 },
-  cardName: { fontSize: 17, fontWeight: '700' },
+  cardName: { fontSize: 16, fontFamily: 'Manrope_700Bold' },
   cardMeta: { fontSize: 13, marginTop: 4 },
-  cardActions: { flexDirection: 'row', gap: 16 },
+  cardActions: { flexDirection: 'row' },
+  action: { minHeight: 48, width: 48, alignItems: 'center', justifyContent: 'center' },
   input: { borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 15 },
   editActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   editBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
-  addCard: { borderRadius: 14, padding: 16, borderWidth: 1.5, borderStyle: 'dashed', marginTop: 8 },
-  addBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', gap: 8, marginTop: 8 },
+  addCard: { borderRadius: 14, padding: 16, borderWidth: 1.5, marginTop: 8 },
+  addBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1.5, gap: 8, marginTop: 8 },
   addBtnText: { fontSize: 15, fontWeight: '600' },
 });

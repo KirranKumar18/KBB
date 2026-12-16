@@ -1,6 +1,6 @@
 import { type SQLiteDatabase } from 'expo-sqlite';
 
-const DB_VERSION = 4;
+const DB_VERSION = 6;
 
 /**
  * Run all pending migrations on the database.
@@ -27,6 +27,31 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
 
   if (currentVersion < 4) {
     await migrateV4(db);
+  }
+
+  if (currentVersion < 5) {
+    await migrateV5(db);
+  }
+
+  if (currentVersion < 6) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS receivable_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reference TEXT NOT NULL COLLATE NOCASE,
+        customer TEXT NOT NULL,
+        issued_on TEXT NOT NULL,
+        due_on TEXT NOT NULL CHECK (due_on >= issued_on),
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+        UNIQUE (reference, issued_on)
+      );
+      CREATE TABLE IF NOT EXISTS receivable_receipts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL REFERENCES receivable_invoices(id),
+        received_on TEXT NOT NULL,
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0)
+      );
+      CREATE INDEX IF NOT EXISTS idx_receivable_receipts_invoice ON receivable_receipts(invoice_id);
+    `);
   }
 
   await db.execAsync(`PRAGMA user_version = ${DB_VERSION};`);
@@ -105,6 +130,18 @@ async function migrateV1(db: SQLiteDatabase): Promise<void> {
       value TEXT NOT NULL DEFAULT ''
     );
 
+    -- Activity & System Logs
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action_type TEXT NOT NULL,
+      action TEXT NOT NULL,
+      description TEXT NOT NULL,
+      details TEXT,
+      user_email TEXT,
+      user_role TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Indexes for performance
     CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date);
     CREATE INDEX IF NOT EXISTS idx_purchases_type ON purchases(preform_type_id);
@@ -115,6 +152,8 @@ async function migrateV1(db: SQLiteDatabase): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_adjustments_date ON stock_adjustments(date);
     CREATE INDEX IF NOT EXISTS idx_adjustments_type ON stock_adjustments(preform_type_id);
     CREATE INDEX IF NOT EXISTS idx_reports_month_year ON monthly_reports(month, year);
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_created ON activity_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_type ON activity_logs(action_type);
   `);
 
   // Seed default preform sizes
@@ -207,6 +246,27 @@ async function migrateV4(db: SQLiteDatabase): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_case_conversions_date ON case_conversions(date);
     CREATE INDEX IF NOT EXISTS idx_case_conversions_bottle ON case_conversions(bottle_type_id);
     CREATE INDEX IF NOT EXISTS idx_case_conversions_deleted ON case_conversions(deleted_at);
+  `);
+}
+
+/**
+ * V5: Create activity_logs table for audit trail and system event tracking.
+ */
+async function migrateV5(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      action_type TEXT NOT NULL,
+      action TEXT NOT NULL,
+      description TEXT NOT NULL,
+      details TEXT,
+      user_email TEXT,
+      user_role TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_created ON activity_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_type ON activity_logs(action_type);
   `);
 }
 

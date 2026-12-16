@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, Alert, KeyboardAvoidingView,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, KeyboardAvoidingView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateFieldPicker from '../components/DateFieldPicker';
+import { useAppAlert } from '../components/AppAlert';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
@@ -16,6 +17,7 @@ import { formatCurrency } from '../utils/formatCurrency';
 import { getVarietyWeightInGrams } from '../constants/rawMaterials';
 
 export default function EditPurchaseScreen({ navigation, route }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { triggerRefresh } = useAppStore();
@@ -50,8 +52,8 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
     })();
   }, [db, purchaseId]);
 
-  const numQty = parseFloat(quantity) || 0;
-  const numRate = parseFloat(rate) || 0;
+  const numQty = Number(quantity);
+  const numRate = Number(rate);
   const total = numQty * numRate;
 
   const selectedType = preformTypes.find((t) => t.id === preformTypeId);
@@ -60,17 +62,17 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
   const bulkKgEquiv = varietyWeight > 0 && numQty > 0 ? (numQty * varietyWeight) / 1000 : 0;
 
   const handleSave = async () => {
-    if (!preformTypeId || !quantity || !rate) {
-      Alert.alert('Error', 'Please fill in all required fields.');
+    if (!preformTypeId || !Number.isFinite(numQty) || numQty <= 0 || !Number.isFinite(numRate) || numRate <= 0 || !Number.isFinite(total)) {
+      showAlert('Invalid Purchase', 'Select an item and enter a positive quantity and rate.');
       return;
     }
     setSaving(true);
     try {
-      await updatePurchase(db, purchaseId, preformTypeId, parseFloat(quantity), parseFloat(rate), supplier.trim(), date, notes.trim());
+      await updatePurchase(db, purchaseId, preformTypeId, numQty, numRate, supplier.trim(), date, notes.trim());
       triggerRefresh();
       navigation.goBack();
     } catch (err) {
-      Alert.alert('Error', 'Failed to update purchase.');
+      showAlert('Error', 'Failed to update purchase.');
     } finally {
       setSaving(false);
     }
@@ -83,7 +85,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
       setShowDelete(false);
       navigation.goBack();
     } catch (err) {
-      Alert.alert('Error', 'Failed to delete purchase.');
+      showAlert('Error', 'Failed to delete purchase.');
     }
   };
 
@@ -110,11 +112,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
           <Text style={[styles.dateText, { color: colors.text }]}>{date ? formatDate(date) : 'Select date'}</Text>
         </TouchableOpacity>
         {showDatePicker && (
-          <DateTimePicker
-            value={new Date(date + 'T00:00:00')}
-            mode="date"
-            onChange={(_, d) => { setShowDatePicker(false); if (d) setDate(d.toISOString().split('T')[0]); }}
-          />
+          <DateFieldPicker value={date} onChange={setDate} onClose={() => setShowDatePicker(false)} />
         )}
 
         <View style={styles.fieldGroup}>
@@ -166,7 +164,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
 
         <TouchableOpacity style={[styles.saveButton, { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 }]} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
           <MaterialCommunityIcons name="check-circle" size={22} color="#FFF" />
-          <Text style={styles.saveText}>{saving ? 'Saving...' : 'Update Purchase'}</Text>
+          <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save changes'}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={[styles.deleteBtn, { borderColor: colors.error }]} onPress={() => setShowDelete(true)} activeOpacity={0.7}>
@@ -177,7 +175,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
         <View style={{ height: 40 }} />
       </ScrollView>
 
-      <ConfirmDialog visible={showDelete} title="Delete Purchase" message="This will soft-delete the purchase entry." confirmLabel="Delete" destructive icon="trash-can-outline" onConfirm={handleDelete} onCancel={() => setShowDelete(false)} />
+      <ConfirmDialog visible={showDelete} title="Delete Purchase" message="This removes the purchase from stock and keeps it in the operations log." confirmLabel="Delete" destructive icon="trash-can-outline" onConfirm={handleDelete} onCancel={() => setShowDelete(false)} />
     </KeyboardAvoidingView>
   );
 }
@@ -191,11 +189,11 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 14, fontWeight: '600', marginBottom: 8, marginLeft: 4 },
   input: { borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 16 },
   notesInput: { minHeight: 80, textAlignVertical: 'top' },
-  rowInputs: { flexDirection: 'row', gap: 12, marginBottom: 16 },
-  halfField: { flex: 1 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderRadius: 12, marginBottom: 16 },
+  rowInputs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
+  halfField: { flexGrow: 1, flexBasis: 135 },
+  totalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', padding: 16, borderRadius: 12, marginBottom: 16 },
   totalLabel: { fontSize: 16, fontWeight: '600' },
-  totalValue: { fontSize: 22, fontWeight: '800' },
+  totalValue: { fontSize: 22, fontFamily: 'Manrope_800ExtraBold' },
   saveButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 18, borderRadius: 14, gap: 10, marginBottom: 12 },
   saveText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
   deleteBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1.5, gap: 8 },

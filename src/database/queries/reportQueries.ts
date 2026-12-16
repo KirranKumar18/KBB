@@ -17,8 +17,28 @@ export async function addMonthlyReport(
 
 export async function getMonthlyReports(db: SQLiteDatabase): Promise<MonthlyReport[]> {
   return await db.getAllAsync<MonthlyReport>(
-    'SELECT * FROM monthly_reports ORDER BY year DESC, month DESC'
+    'SELECT * FROM monthly_reports ORDER BY year DESC, month DESC, generated_at DESC, id DESC'
   );
+}
+
+export async function getMonthlyStockMovements(db: SQLiteDatabase) {
+  return db.getAllAsync<{ monthKey: string; unit: string; quantity: number }>(`
+    WITH movements AS (
+      SELECT date, preform_type_id, quantity FROM purchases WHERE deleted_at IS NULL
+      UNION ALL
+      SELECT date, preform_type_id, -quantity FROM sales WHERE deleted_at IS NULL
+      UNION ALL
+      SELECT date, preform_type_id, quantity_delta FROM stock_adjustments
+    )
+    SELECT strftime('%Y-%m', movements.date) AS monthKey,
+           COALESCE(NULLIF(TRIM(preform_types.unit_label), ''), 'units') AS unit,
+           SUM(movements.quantity) AS quantity
+    FROM movements
+    JOIN preform_types ON preform_types.id = movements.preform_type_id
+    WHERE strftime('%Y-%m', movements.date) IS NOT NULL
+    GROUP BY monthKey, unit
+    ORDER BY monthKey, unit
+  `);
 }
 
 export async function getMonthlyReportForMonth(
@@ -123,9 +143,13 @@ export async function hardDeleteRecordsBefore(
 
 export async function hardDeleteAllData(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(`
+    DELETE FROM receivable_receipts;
+    DELETE FROM receivable_invoices;
     DELETE FROM purchases;
     DELETE FROM sales;
     DELETE FROM stock_adjustments;
+    DELETE FROM case_conversions;
+    DELETE FROM activity_logs;
     DELETE FROM monthly_reports;
     VACUUM;
   `);

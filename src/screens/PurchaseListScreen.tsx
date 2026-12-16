@@ -1,3 +1,4 @@
+import RecordRow from '../components/RecordRow';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, ScrollView, TouchableOpacity, TextInput, RefreshControl, Platform,
@@ -5,6 +6,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useTheme } from '../theme/ThemeContext';
+import { layout } from '../theme/layout';
 import { useAppStore } from '../store/useAppStore';
 import { getPurchases, softDeletePurchase } from '../database/queries/purchaseQueries';
 import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
@@ -61,49 +63,20 @@ export default function PurchaseListScreen({ navigation }: any) {
     }
   };
 
-  const renderItem = ({ item }: { item: PurchaseWithType }) => (
-    <TouchableOpacity
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.borderLight }]}
-      onPress={() => navigation.navigate('EditPurchase', { purchaseId: item.id })}
-      activeOpacity={0.7}
-    >
-      <View style={styles.cardTop}>
-        <View style={[styles.sizeBadge, { backgroundColor: colors.primaryLight + '20' }]}>
-          <Text style={[styles.sizeBadgeText, { color: colors.primary }]}>{item.preform_name}</Text>
-        </View>
-        <Text style={[styles.cardDate, { color: colors.textTertiary }]}>{formatDate(item.date)}</Text>
-      </View>
-      <View style={styles.cardMiddle}>
-        <View style={styles.cardStat}>
-          <Text style={[styles.cardStatLabel, { color: colors.textTertiary }]}>Qty</Text>
-          <Text style={[styles.cardStatValue, { color: colors.text }]}>{item.quantity}</Text>
-        </View>
-        <View style={styles.cardStat}>
-          <Text style={[styles.cardStatLabel, { color: colors.textTertiary }]}>Rate</Text>
-          <Text style={[styles.cardStatValue, { color: colors.text }]}>{formatCurrency(item.rate)}</Text>
-        </View>
-        <View style={[styles.cardStat, { alignItems: 'flex-end' }]}>
-          <Text style={[styles.cardStatLabel, { color: colors.textTertiary }]}>Total</Text>
-          <Text style={[styles.cardStatValue, { color: colors.success, fontWeight: '800' }]}>
-            {formatCurrency(item.total)}
-          </Text>
-        </View>
-      </View>
-      {item.supplier ? (
-        <View style={styles.cardBottom}>
-          <MaterialCommunityIcons name="truck-outline" size={14} color={colors.textTertiary} />
-          <Text style={[styles.cardSupplier, { color: colors.textSecondary }]}>{item.supplier}</Text>
-        </View>
-      ) : null}
-      <TouchableOpacity
-        style={styles.deleteButton}
-        onPress={() => setDeleteId(item.id)}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-      >
-        <MaterialCommunityIcons name="trash-can-outline" size={18} color={colors.textTertiary} />
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
+  const renderItem = ({ item }: { item: PurchaseWithType }) => {
+    const pack = 1;
+    const qty = (item.quantity / (pack ?? 1)).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+    return (
+      <RecordRow
+        title={item.preform_name}
+        detail={[item.supplier, formatDate(item.date)].filter(Boolean).join(' · ')}
+        value={formatCurrency(item.total)}
+        caption={'Qty ' + qty}
+        onPress={() => navigation.navigate('EditPurchase', { purchaseId: item.id })}
+        onDelete={() => setDeleteId(item.id)}
+      />
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -166,6 +139,8 @@ export default function PurchaseListScreen({ navigation }: any) {
 
       <FlatList
         data={purchases}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         keyExtractor={item => String(item.id)}
         renderItem={renderItem}
         contentContainerStyle={purchases.length === 0 ? styles.emptyContainer : styles.listContent}
@@ -175,8 +150,8 @@ export default function PurchaseListScreen({ navigation }: any) {
         ListEmptyComponent={
           <EmptyState
             icon="package-variant"
-            title="No purchases yet"
-            message="Tap the + button to add your first purchase entry."
+            title="No purchases found"
+            message="Check your filters or add a purchase."
             actionLabel="Add Purchase"
             onAction={() => navigation.navigate('AddPurchase')}
           />
@@ -186,6 +161,8 @@ export default function PurchaseListScreen({ navigation }: any) {
       {/* FAB */}
       <TouchableOpacity
         style={[styles.fab, { backgroundColor: colors.primary }]}
+        accessibilityRole="button"
+        accessibilityLabel="Add purchase"
         onPress={() => navigation.navigate('AddPurchase')}
         activeOpacity={0.85}
       >
@@ -195,7 +172,7 @@ export default function PurchaseListScreen({ navigation }: any) {
       <ConfirmDialog
         visible={deleteId !== null}
         title="Delete Purchase"
-        message="This purchase will be soft-deleted. It won't appear in lists but will remain in the database for audit purposes."
+        message="This removes the purchase from stock and keeps it in the operations log."
         confirmLabel="Delete"
         destructive
         icon="trash-can-outline"
@@ -209,6 +186,7 @@ export default function PurchaseListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   searchBar: {
+    minHeight: layout.touchTarget,
     flexDirection: 'row',
     alignItems: 'center',
     margin: 16,
@@ -221,7 +199,8 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 15 },
   filterScrollView: {
-    maxHeight: 46,
+    flexGrow: 0,
+    flexShrink: 0,
     marginBottom: 8,
   },
   filterScroll: {
@@ -230,43 +209,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   filterChip: {
+    minHeight: layout.touchTarget,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 12,
     borderWidth: 1,
   },
   listContent: { padding: 16, paddingTop: 8, paddingBottom: 100 },
   emptyContainer: { flexGrow: 1 },
-  card: {
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    ...Platform.select({
-      android: { elevation: 1 },
-      ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4 },
-    }),
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sizeBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20 },
-  sizeBadgeText: { fontSize: 13, fontWeight: '700' },
-  cardDate: { fontSize: 13, fontWeight: '500' },
-  cardMiddle: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-  cardStat: {},
-  cardStatLabel: { fontSize: 11, fontWeight: '500', marginBottom: 2 },
-  cardStatValue: { fontSize: 16, fontWeight: '600' },
-  cardBottom: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  cardSupplier: { fontSize: 13, fontWeight: '500' },
-  deleteButton: {
-    position: 'absolute',
-    bottom: 14,
-    right: 14,
-  },
   fab: {
     position: 'absolute',
     bottom: 24,

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { View, PanResponder, StyleSheet } from 'react-native';
+import { View, PanResponder, Platform, StyleSheet } from 'react-native';
 
 interface SwipeTabWrapperProps {
   children: React.ReactNode;
@@ -24,6 +24,7 @@ export default function SwipeTabWrapper({
 
       // Engage on clear horizontal swipe or flick
       onMoveShouldSetPanResponder: (_, gestureState) => {
+        if (Platform.OS === 'android') return false;
         const { dx, dy, vx } = gestureState;
         const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.5;
         const hasDistance = Math.abs(dx) > 25;

@@ -1,24 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import { useAppAlert } from '../components/AppAlert';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
-import { getSettingBool, setSettingBool } from '../database/queries/settingsQueries';
-import { getStorageInfo, hardDeleteAllData } from '../database/queries/reportQueries';
-import { StorageInfo } from '../types';
+import { hardDeleteAllData } from '../database/queries/reportQueries';
 import { ConfirmDialog } from '../components';
 
 export default function SettingsScreen({ navigation }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors, isDark, toggleTheme } = useTheme();
   const { triggerRefresh } = useAppStore();
   const { user, signOut, isBoss } = useAuthStore();
 
-  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [dbSize, setDbSize] = useState('');
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -29,8 +28,6 @@ export default function SettingsScreen({ navigation }: any) {
 
   const loadStorageInfo = async () => {
     try {
-      const info = await getStorageInfo(db);
-      setStorageInfo(info);
       // Get DB file size
       const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
       try {
@@ -49,14 +46,14 @@ export default function SettingsScreen({ navigation }: any) {
   const handleBackup = async () => {
     try {
       const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
-      const backupPath = `${FileSystem.cacheDirectory}preformtracker_backup_${Date.now()}.db`;
+      const backupPath = `${FileSystem.cacheDirectory}KB_Beverages_backup_${Date.now()}.db`;
       await FileSystem.copyAsync({ from: dbPath, to: backupPath });
       await Sharing.shareAsync(backupPath, {
         mimeType: 'application/octet-stream',
-        dialogTitle: 'Backup Database',
+        dialogTitle: 'Back up database',
       });
     } catch (err) {
-      Alert.alert('Error', 'Failed to create backup. ' + String(err));
+      showAlert('Error', 'Failed to create backup. ' + String(err));
     }
   };
 
@@ -70,10 +67,10 @@ export default function SettingsScreen({ navigation }: any) {
       await hardDeleteAllData(db);
       triggerRefresh();
       setShowResetConfirm(false);
-      Alert.alert('Done', 'All data has been erased.');
+      showAlert('Done', 'All data has been erased.');
       loadStorageInfo();
     } catch (err) {
-      Alert.alert('Error', 'Failed to reset data.');
+      showAlert('Error', 'Failed to reset data.');
     }
   };
 
@@ -104,7 +101,7 @@ export default function SettingsScreen({ navigation }: any) {
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.scrollContent}>
       {/* Account Info */}
-      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>ACCOUNT</Text>
+      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>Account</Text>
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight, padding: 16 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
@@ -117,26 +114,12 @@ export default function SettingsScreen({ navigation }: any) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }} numberOfLines={1}>
-                {user?.email || 'Logged In'}
+                {user?.name || (user?.id.startsWith('demo-') ? 'Quick access' : user?.email) || 'Logged In'}
               </Text>
-              <Text style={{ fontSize: 12, color: colors.textTertiary, textTransform: 'capitalize', marginTop: 2 }}>
+              <Text style={{ fontSize: 12, color: colors.textTertiary, marginTop: 2 }}>
                 Signed in as {user?.role || 'User'}
               </Text>
             </View>
-          </View>
-          <View
-            style={{
-              backgroundColor: isBoss() ? colors.primaryLight + '25' : colors.accentLight + '25',
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: isBoss() ? colors.primary : colors.accent,
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: '700', color: isBoss() ? colors.primary : colors.accent, textTransform: 'uppercase' }}>
-              {user?.role}
-            </Text>
           </View>
         </View>
 
@@ -153,7 +136,7 @@ export default function SettingsScreen({ navigation }: any) {
             gap: 8,
           }}
           onPress={() => {
-            Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+            showAlert('Sign Out', 'Are you sure you want to sign out?', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
             ]);
@@ -161,16 +144,16 @@ export default function SettingsScreen({ navigation }: any) {
           activeOpacity={0.7}
         >
           <MaterialCommunityIcons name="logout" size={16} color={colors.error} />
-          <Text style={{ color: colors.error, fontSize: 13, fontWeight: '700' }}>SIGN OUT</Text>
+          <Text style={{ color: colors.error, fontSize: 13, fontWeight: '700' }}>Sign out</Text>
         </TouchableOpacity>
       </View>
 
       {/* Appearance */}
-      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>APPEARANCE</Text>
+      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>Appearance</Text>
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
         <SettingRow
           icon="theme-light-dark"
-          label="Dark Mode"
+          label="Dark mode"
           subtitle={isDark ? 'Currently on' : 'Currently off'}
           rightElement={
             <Switch
@@ -183,26 +166,41 @@ export default function SettingsScreen({ navigation }: any) {
         />
       </View>
 
+      {/* Operations log & Audit (Boss only) */}
+      {isBoss() && (
+        <>
+          <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>Activity</Text>
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+            <SettingRow
+              icon="clipboard-text-clock-outline"
+              label="Operations Log"
+              subtitle="Review stock changes and deleted entries"
+              onPress={() => navigation.navigate('OperationsLog')}
+            />
+          </View>
+        </>
+      )}
+
       {/* Data Management (Boss only) */}
       {isBoss() && (
         <>
-          <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>DATA</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>Data</Text>
           <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
             <SettingRow
               icon="cube-outline"
-              label="Manage Preform Types"
+              label="Preform types"
               subtitle="Add, edit, or deactivate sizes"
               onPress={() => navigation.navigate('ManagePreformTypes')}
             />
             <SettingRow
               icon="database-export-outline"
-              label="Backup Database"
+              label="Back up database"
               subtitle="Export .db file for safekeeping"
               onPress={handleBackup}
             />
             <SettingRow
               icon="harddisk"
-              label="Manage Storage"
+              label="Manage storage"
               subtitle={dbSize ? `Database size: ${dbSize}` : 'View storage usage'}
               onPress={() => navigation.navigate('ManageStorage')}
             />
@@ -210,42 +208,14 @@ export default function SettingsScreen({ navigation }: any) {
         </>
       )}
 
-      {/* Storage Info (Boss only) */}
-      {isBoss() && storageInfo && (
-        <>
-          <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>STORAGE</Text>
-          <View style={[styles.statsGrid, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.text }]}>{storageInfo.purchaseCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Purchases</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: colors.borderLight }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.text }]}>{storageInfo.saleCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Sales</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: colors.borderLight }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.text }]}>{storageInfo.adjustmentCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Adjustments</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: colors.borderLight }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statValue, { color: colors.text }]}>{storageInfo.reportCount}</Text>
-              <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Reports</Text>
-            </View>
-          </View>
-        </>
-      )}
-
       {/* Danger Zone (Boss only) */}
       {isBoss() && (
         <>
-          <Text style={[styles.sectionTitle, { color: colors.error }]}>DANGER ZONE</Text>
+          <Text style={[styles.sectionTitle, { color: colors.error }]}>Reset</Text>
           <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.error + '30' }]}>
             <SettingRow
               icon="delete-forever"
-              label="Erase All Data"
+              label="Erase all data"
               subtitle="Delete everything and start fresh"
               onPress={() => setShowResetDialog(true)}
             />
@@ -254,9 +224,9 @@ export default function SettingsScreen({ navigation }: any) {
       )}
 
       {/* About */}
-      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>ABOUT</Text>
+      <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>About</Text>
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-        <SettingRow icon="information-outline" label="PreformTracker" subtitle="Version 1.0.0" />
+        <SettingRow icon="information-outline" label="KB Beverages" subtitle="Version 1.0.0" />
       </View>
 
       <View style={{ height: 40 }} />
@@ -289,22 +259,12 @@ export default function SettingsScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { padding: 16 },
-  sectionTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 1, marginBottom: 8, marginTop: 20, marginLeft: 4 },
+  sectionTitle: { fontSize: 15, fontFamily: 'Manrope_700Bold', marginBottom: 8, marginTop: 20, marginLeft: 4 },
   sectionCard: { borderRadius: 14, borderWidth: 1, overflow: 'hidden', marginBottom: 4 },
   settingRow: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 0.5, gap: 14 },
   settingIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   settingContent: { flex: 1 },
   settingLabel: { fontSize: 16, fontWeight: '600' },
   settingSubtitle: { fontSize: 13, marginTop: 2 },
-  statsGrid: {
-    flexDirection: 'row',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 4,
-  },
-  statItem: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 20, fontWeight: '800' },
-  statLabel: { fontSize: 11, fontWeight: '500', marginTop: 4 },
-  statDivider: { width: 1, height: '100%' },
+
 });

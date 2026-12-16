@@ -29,14 +29,26 @@ export async function addBatchSales(
   const ids: number[] = [];
   const now = new Date().toISOString();
 
-  for (const entry of entries) {
-    const result = await db.runAsync(
-      `INSERT INTO sales (preform_type_id, quantity, rate, customer, date, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [entry.preformTypeId, entry.quantity, entry.rate, customer, date, notes, now, now]
-    );
-    ids.push(result.lastInsertRowId);
-  }
+  await db.withTransactionAsync(async () => {
+    for (const entry of entries) {
+      if (!Number.isSafeInteger(entry.quantity) || entry.quantity <= 0 || !Number.isFinite(entry.rate) || entry.rate <= 0) {
+        throw new Error('Enter a valid quantity and price for every bottle size.');
+      }
+      const result = await db.runAsync(
+        `INSERT INTO sales (preform_type_id, quantity, rate, customer, date, notes, created_at, updated_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7
+         WHERE ?2 <=
+           COALESCE((SELECT SUM(quantity) FROM purchases WHERE preform_type_id = ?1 AND deleted_at IS NULL), 0)
+           - COALESCE((SELECT SUM(quantity) FROM sales WHERE preform_type_id = ?1 AND deleted_at IS NULL), 0)
+           + COALESCE((SELECT SUM(quantity_delta) FROM stock_adjustments WHERE preform_type_id = ?1), 0)`,
+        [entry.preformTypeId, entry.quantity, entry.rate, customer, date, notes, now]
+      );
+      if (result.changes !== 1) {
+        throw new Error('Insufficient bottle stock for this sale. Check each size’s available stock and reduce its case quantity.');
+      }
+      ids.push(result.lastInsertRowId);
+    }
+  });
   return ids;
 }
 

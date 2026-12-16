@@ -8,8 +8,9 @@ import { getPurchasesForMonth, getMonthlyPurchasesByType, getAvgPurchaseRate } f
 import { getSalesForMonth, getMonthlySalesByType, getAvgSaleRate } from '../database/queries/salesQueries';
 import { getAdjustmentsForMonth, getMonthlyAdjustmentsByType } from '../database/queries/adjustmentQueries';
 import { getOpeningStock } from '../database/queries/inventoryQueries';
-import { addMonthlyReport } from '../database/queries/reportQueries';
+import { addMonthlyReport, getMonthlyReportForMonth } from '../database/queries/reportQueries';
 import { getMonthName } from '../utils/dateHelpers';
+import { downloadBlob } from '../utils/downloadBlob';
 import { MonthlyReportSummaryRow } from '../types';
 
 /**
@@ -139,24 +140,14 @@ export async function generateMonthlyReport(
   }
 
   // ── Write File ──────────────────────────────────────────────────
-  const fileName = `PreformTracker_${getMonthName(month)}_${year}.xlsx`;
+  const fileName = `KB_Beverages_${getMonthName(month)}_${year}.xlsx`;
 
   if (Platform.OS === 'web') {
-    const wbBinary = XLSX.write(wb, { type: 'binary', bookType: 'xlsx' });
-    const buf = new ArrayBuffer(wbBinary.length);
-    const view = new Uint8Array(buf);
-    for (let i = 0; i < wbBinary.length; i++) view[i] = wbBinary.charCodeAt(i) & 0xFF;
-    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    await addMonthlyReport(db, month, year, fileName);
+    const buffer: ArrayBuffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    downloadBlob(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName);
+    if (!await getMonthlyReportForMonth(db, month, year)) {
+      await addMonthlyReport(db, month, year, fileName);
+    }
     return fileName;
   }
 
@@ -240,4 +231,3 @@ export async function downloadReport(filePath: string, fileName?: string): Promi
     Alert.alert('Download', `Report is stored at:\n${filePath}`);
   }
 }
-

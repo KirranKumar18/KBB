@@ -6,3 +6,5 @@ export * from './queries/purchaseQueries';
 export * from './queries/reportQueries';
 export * from './queries/salesQueries';
 export * from './queries/settingsQueries';
+export * from './queries/caseQueries';
+export * from './queries/logQueries';

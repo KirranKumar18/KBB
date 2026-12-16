@@ -1,484 +1,184 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, Alert, KeyboardAvoidingView,
-} from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useTheme } from '../theme/ThemeContext';
-import { useAppStore } from '../store/useAppStore';
+import DateFieldPicker from '../components/DateFieldPicker';
+import { useAppAlert } from '../components/AppAlert';
+import { getCaseProductConfig } from '../constants/cases';
 import { getAllPreformTypes } from '../database/queries/preformTypeQueries';
 import { addBatchSales } from '../database/queries/salesQueries';
 import { getCurrentStock } from '../database/queries/inventoryQueries';
+import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../store/useAppStore';
+import { layout } from '../theme/layout';
 import { PreformType } from '../types';
 import { getToday, formatDate } from '../utils/dateHelpers';
 import { formatCurrency, formatNumber } from '../utils/formatCurrency';
-import { AppHeader } from '../components';
-import { getCaseProductConfig } from '../constants/cases';
+import { writeSaleDetails } from '../utils/saleDetails';
+
+type SaleLine = { selected: boolean; cases: string; rate: string };
 
 export default function AddSaleScreen({ navigation }: any) {
   const db = useSQLiteContext();
   const { colors } = useTheme();
-  const { triggerRefresh } = useAppStore();
-
-  const [preformTypes, setPreformTypes] = useState<PreformType[]>([]);
-  const [selectedTypeId, setSelectedTypeId] = useState<number>(0);
-  const [quantity, setQuantity] = useState('100');
-  const [rate, setRate] = useState('2.25');
+  const showAlert = useAppAlert();
+  const { refreshKey, triggerRefresh } = useAppStore();
+  const [types, setTypes] = useState<PreformType[]>([]);
+  const [lines, setLines] = useState<Record<number, SaleLine>>({});
+  const [stock, setStock] = useState<Record<number, number>>({});
+  const [loadState, setLoadState] = useState('loading');
   const [customer, setCustomer] = useState('');
+  const [billNo, setBillNo] = useState('');
+  const [vehicleNo, setVehicleNo] = useState('');
   const [date, setDate] = useState(getToday());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [availableStock, setAvailableStock] = useState<number | null>(null);
-  const [loadingStock, setLoadingStock] = useState(false);
+  const saveLock = useRef(false);
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const allTypes = await getAllPreformTypes(db);
-      const bottleTypes = allTypes.filter(
-        t => t.name.toLowerCase().includes('bottle') && !t.name.toLowerCase().startsWith('label')
-      );
-      setPreformTypes(bottleTypes);
-      if (bottleTypes.length > 0) {
-        setSelectedTypeId(bottleTypes[0].id);
-      }
-    })();
-  }, [db]);
-
-  // Fetch available stock whenever the selected type changes
-  useEffect(() => {
-    if (!selectedTypeId) {
-      setAvailableStock(null);
-      return;
-    }
-    (async () => {
-      setLoadingStock(true);
       try {
-        const stock = await getCurrentStock(db, selectedTypeId);
-        setAvailableStock(stock);
-      } catch (err) {
-        console.error('Error fetching stock:', err);
-        setAvailableStock(null);
-      } finally {
-        setLoadingStock(false);
+        const bottleTypes = (await getAllPreformTypes(db)).filter(type => getCaseProductConfig(type.name));
+        const balances = await Promise.all(bottleTypes.map(async type => [type.id, await getCurrentStock(db, type.id)] as const));
+        if (!active) return;
+        setTypes(bottleTypes);
+        setStock(Object.fromEntries(balances));
+        setLines(previous => Object.fromEntries(bottleTypes.map((type, index) => [type.id,
+          previous[type.id] ?? { selected: index === 0, cases: '1', rate: '' },
+        ])));
+        setLoadState('ready');
+      } catch {
+        if (active) setLoadState('error');
       }
     })();
-  }, [db, selectedTypeId]);
+    return () => { active = false; };
+  }, [db, refreshKey]);
 
-  const numQty = parseFloat(quantity) || 0;
-  const numRate = parseFloat(rate) || 0;
-  const totalAmount = numQty * numRate;
-
-  const handleStepQty = (delta: number) => {
-    const current = parseFloat(quantity) || 0;
-    const next = Math.max(1, current + delta);
-    setQuantity(next.toString());
+  const selectedTypes = types.filter(type => lines[type.id]?.selected);
+  const total = selectedTypes.reduce((sum, type) => {
+    const amount = Number(lines[type.id].cases) * Number(lines[type.id].rate);
+    return sum + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+  const updateLine = (id: number, changes: Partial<SaleLine>) => {
+    setLines(previous => ({ ...previous, [id]: { ...previous[id], ...changes } }));
   };
 
   const handleSave = async () => {
-    if (!selectedTypeId) {
-      Alert.alert('Validation Error', 'Please select a bottle size.');
+    if (saveLock.current) return;
+    if (selectedTypes.length === 0) {
+      showAlert('Select a bottle size', 'Choose at least one bottle size to sell.');
       return;
     }
-    if (numQty <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid quantity greater than 0.');
-      return;
+    const entries = [];
+    for (const type of selectedTypes) {
+      const line = lines[type.id];
+      const cases = Number(line.cases);
+      const caseRate = Number(line.rate);
+      const packSize = getCaseProductConfig(type.name)!.bottlesPerCase;
+      if (!Number.isSafeInteger(cases) || cases <= 0 || !Number.isSafeInteger(cases * packSize)) {
+        showAlert('Invalid quantity', `Enter a positive whole number of cases for ${type.name}.`);
+        return;
+      }
+      if (!Number.isFinite(caseRate) || caseRate <= 0 || !Number.isSafeInteger(Math.round(cases * caseRate * 100))) {
+        showAlert('Invalid price', `Enter a positive price per case for ${type.name}.`);
+        return;
+      }
+      entries.push({ preformTypeId: type.id, quantity: cases * packSize, rate: caseRate / packSize });
     }
-    if (numRate <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid rate.');
-      return;
-    }
-    if (availableStock !== null && numQty > availableStock) {
-      const typeName = preformTypes.find(t => t.id === selectedTypeId)?.name || 'this item';
-      Alert.alert(
-        'Insufficient Stock',
-        `You only have ${availableStock} units of ${typeName} in stock. Cannot sell ${numQty} units.`
-      );
-      return;
-    }
-
+    saveLock.current = true;
     setSaving(true);
     try {
-      await addBatchSales(
-        db,
-        [
-          {
-            preformTypeId: selectedTypeId,
-            quantity: numQty,
-            rate: numRate,
-          },
-        ],
-        customer.trim(),
-        date,
-        ''
-      );
+      await addBatchSales(db, entries, customer.trim(), date, writeSaleDetails('', billNo, vehicleNo));
       triggerRefresh();
       navigation.goBack();
-    } catch (err) {
-      console.error('Save sale error:', err);
-      Alert.alert('Error', 'Failed to save sale entry.');
+    } catch (error) {
+      showAlert('Sale could not be saved', error instanceof Error ? error.message : 'Please try again.');
     } finally {
+      saveLock.current = false;
       setSaving(false);
     }
   };
 
+  const inputStyle = [styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }];
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <AppHeader
-        title="BOTTLE SALES"
-        rightAction={
-          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <MaterialCommunityIcons name="close" size={24} color={colors.textSecondary} />
-          </TouchableOpacity>
-        }
-      />
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Page Title */}
-        <View style={styles.titleSection}>
-          <Text style={[styles.pageTitle, { color: colors.text }]}>Add Sale</Text>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={[styles.label, { color: colors.text }]}>Bottle sizes</Text>
+        <Text style={{ color: colors.textSecondary }}>Choose one or more sizes.</Text>
+        {loadState === 'loading' && <Text style={{ color: colors.textSecondary }}>Loading bottle stock…</Text>}
+        {loadState === 'error' && <Text style={{ color: colors.error }}>Stock could not be loaded. Reopen this screen to retry.</Text>}
+        {loadState === 'ready' && types.length === 0 && <Text style={{ color: colors.textSecondary }}>No bottle products available. Use Convert to cases to add stock.</Text>}
+        <View style={styles.chips}>
+          {types.map(type => (
+            <Pressable key={type.id} accessibilityRole="checkbox" accessibilityState={{ checked: lines[type.id].selected }}
+              onPress={() => updateLine(type.id, { selected: !lines[type.id].selected })} disabled={saving}
+              style={[styles.chip, { backgroundColor: lines[type.id].selected ? colors.primary : colors.card, borderColor: colors.border }]}>
+              <Text style={{ color: lines[type.id].selected ? '#FFF' : colors.text }}>{getCaseProductConfig(type.name)?.volumeLabel ?? type.name}</Text>
+            </Pressable>
+          ))}
         </View>
-
-        {/* Bottle Size Selection Chips */}
-        <View style={styles.formGroup}>
-          <Text style={[styles.fieldLabel, { color: colors.text }]}>Bottle Size</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
-            {preformTypes.map((type) => {
-              const isSelected = selectedTypeId === type.id;
-              return (
-                <TouchableOpacity
-                  key={type.id}
-                  style={[
-                    styles.sizeChip,
-                    {
-                      backgroundColor: isSelected ? colors.primary : colors.surfaceElevated,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                    },
-                  ]}
-                  onPress={() => setSelectedTypeId(type.id)}
-                  activeOpacity={0.75}
-                >
-                  <Text
-                    style={[
-                      styles.sizeChipText,
-                      { color: isSelected ? '#FFFFFF' : colors.text },
-                    ]}
-                  >
-                    {type.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-          {/* Available stock indicator */}
-          {selectedTypeId > 0 && (
-            <View style={[styles.stockIndicator, {
-              backgroundColor: availableStock !== null && availableStock <= 0 ? colors.errorLight : colors.successLight,
-            }]}>
-              <MaterialCommunityIcons
-                name={availableStock !== null && availableStock <= 0 ? 'alert-circle-outline' : 'package-variant'}
-                size={14}
-                color={availableStock !== null && availableStock <= 0 ? colors.error : colors.success}
-              />
-              <Text style={[styles.stockIndicatorText, {
-                color: availableStock !== null && availableStock <= 0 ? colors.error : colors.success,
-              }]}>
-                {loadingStock ? 'Checking stock...' : availableStock !== null ? (() => {
-                  const selType = preformTypes.find(t => t.id === selectedTypeId);
-                  const cfg = selType ? getCaseProductConfig(selType.name) : undefined;
-                  if (cfg) {
-                    const cases = Math.floor(availableStock / cfg.bottlesPerCase);
-                    return `${formatNumber(cases)} cases in stock`;
-                  }
-                  return `${formatNumber(availableStock)} units in stock`;
-                })() : 'Stock unavailable'}
+        {selectedTypes.map(type => {
+          const packSize = getCaseProductConfig(type.name)!.bottlesPerCase;
+          const line = lines[type.id];
+          const bottles = Number(line.cases) * packSize;
+          const amount = Number(line.cases) * Number(line.rate);
+          return (
+            <View key={type.id} style={[styles.card, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Text style={[styles.label, { color: colors.text }]}>{type.name}</Text>
+              <Text style={{ color: colors.textSecondary }}>{packSize} bottles per case · {formatNumber(Math.max(0, stock[type.id]))} bottles available</Text>
+              <View style={styles.row}>
+                <View style={styles.field}>
+                  <Text style={{ color: colors.text }}>Quantity (cases)</Text>
+                  <TextInput accessibilityLabel={`${type.name} quantity in cases`} style={inputStyle} keyboardType="number-pad" value={line.cases}
+                    editable={!saving} onChangeText={cases => updateLine(type.id, { cases })} maxLength={9} />
+                </View>
+                <View style={styles.field}>
+                  <Text style={{ color: colors.text }}>Price per case (₹)</Text>
+                  <TextInput accessibilityLabel={`${type.name} price per case`} style={inputStyle} keyboardType="decimal-pad" value={line.rate}
+                    editable={!saving} onChangeText={rate => updateLine(type.id, { rate })} placeholder="0.00" placeholderTextColor={colors.textTertiary} maxLength={13} />
+                </View>
+              </View>
+              <Text style={{ color: bottles > stock[type.id] ? colors.error : colors.textSecondary }}>
+                {formatNumber(Number.isFinite(bottles) ? bottles : 0)} bottles · {formatCurrency(Number.isFinite(amount) ? amount : 0)}
+                {bottles > stock[type.id] ? ' · Insufficient stock' : ''}
               </Text>
             </View>
-          )}
-        </View>
-
-        {/* Quantity Stepper */}
-        <View style={styles.formGroup}>
-          <Text style={[styles.fieldLabel, { color: colors.text }]}>Quantity</Text>
-          <View style={[styles.stepperContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <TouchableOpacity
-              style={styles.stepBtn}
-              onPress={() => handleStepQty(-10)}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons name="minus" size={20} color={colors.text} />
-            </TouchableOpacity>
-
-            <TextInput
-              style={[styles.stepperInput, { color: colors.text }]}
-              keyboardType="numeric"
-              value={quantity}
-              onChangeText={setQuantity}
-              placeholder="1"
-              placeholderTextColor={colors.textTertiary}
-            />
-
-            <TouchableOpacity
-              style={styles.stepBtn}
-              onPress={() => handleStepQty(10)}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons name="plus" size={20} color={colors.text} />
-            </TouchableOpacity>
+          );
+        })}
+        <Text style={[styles.total, { color: colors.primary }]}>Total {formatCurrency(total)}</Text>
+        <Pressable accessibilityRole="button" style={inputStyle} onPress={() => setShowDatePicker(true)} disabled={saving}>
+          <Text style={{ color: colors.text }}>Sale date · {formatDate(date)}</Text>
+        </Pressable>
+        {showDatePicker && <DateFieldPicker value={date} onChange={setDate} onClose={() => setShowDatePicker(false)} />}
+        {([
+          ['Customer (optional)', customer, setCustomer],
+          ['Bill no (optional)', billNo, setBillNo],
+          ['Vehicle no (optional)', vehicleNo, setVehicleNo],
+        ] as const).map(([label, value, onChangeText]) => (
+          <View key={label} style={{ gap: 8 }}>
+            <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+            <TextInput accessibilityLabel={label} style={inputStyle} value={value} onChangeText={onChangeText} editable={!saving} maxLength={150} />
           </View>
-        </View>
-
-        {/* Rate Input */}
-        <View style={styles.formGroup}>
-          <Text style={[styles.fieldLabel, { color: colors.text }]}>Rate (per unit)</Text>
-          <View style={[styles.inputBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.currencyPrefix, { color: colors.textSecondary }]}>₹</Text>
-            <TextInput
-              style={[styles.textInput, { color: colors.text }]}
-              keyboardType="decimal-pad"
-              value={rate}
-              onChangeText={setRate}
-              placeholder="0.00"
-              placeholderTextColor={colors.textTertiary}
-            />
-          </View>
-        </View>
-
-        {/* Auto-Calculated Total (Stitch Cobalt Accent) */}
-        <View style={[styles.totalCard, { borderTopColor: colors.borderLight }]}>
-          <View>
-            <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>Total</Text>
-          </View>
-          <View style={styles.totalAmountRow}>
-            <Text style={[styles.totalAmount, { color: colors.accent }]}>
-              {formatCurrency(totalAmount)}
-            </Text>
-          </View>
-        </View>
-
-        {/* Customer & Transaction Details */}
-        <View style={styles.detailsSection}>
-          <Text style={[styles.detailsTitle, { color: colors.textSecondary }]}>TRANSACTION DETAILS</Text>
-
-          {/* Date Picker */}
-          <TouchableOpacity
-            style={[styles.inputBox, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 12 }]}
-            onPress={() => setShowDatePicker(true)}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="calendar" size={18} color={colors.primary} />
-            <Text style={[styles.dateText, { color: colors.text }]}>{formatDate(date)}</Text>
-            <MaterialCommunityIcons name="chevron-down" size={18} color={colors.textTertiary} />
-          </TouchableOpacity>
-
-          {showDatePicker && (
-            <DateTimePicker
-              value={new Date(date)}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onChange={(_, selectedDate) => {
-                setShowDatePicker(false);
-                if (selectedDate) setDate(selectedDate.toISOString().split('T')[0]);
-              }}
-            />
-          )}
-
-          {/* Customer */}
-          <View style={[styles.inputBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <MaterialCommunityIcons name="account-outline" size={18} color={colors.textSecondary} />
-            <TextInput
-              style={[styles.textInput, { color: colors.text }]}
-              placeholder="Customer name (optional)"
-              placeholderTextColor={colors.textTertiary}
-              value={customer}
-              onChangeText={setCustomer}
-            />
-          </View>
-        </View>
-
-        {/* Primary Action Button */}
-        <TouchableOpacity
-          style={[styles.submitButton, { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 }]}
-          onPress={handleSave}
-          disabled={saving}
-          activeOpacity={0.85}
-        >
-          <MaterialCommunityIcons name="point-of-sale" size={20} color="#FFFFFF" />
-          <Text style={styles.submitButtonText}>
-            {saving ? 'RECORDING...' : 'ADD SALE'}
-          </Text>
-        </TouchableOpacity>
-
-        <View style={{ height: 40 }} />
+        ))}
+        <Pressable accessibilityRole="button" disabled={saving || loadState !== 'ready'} onPress={handleSave}
+          style={[styles.button, { backgroundColor: colors.primary, opacity: saving || loadState !== 'ready' ? 0.5 : 1 }]}>
+          <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Save sale'}</Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  titleSection: {
-    marginBottom: 20,
-  },
-  pageTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  formGroup: {
-    marginBottom: 20,
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: 8,
-  },
-  chipScroll: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  sizeChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderRadius: 4,
-    minWidth: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sizeChipText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  stockIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 4,
-    alignSelf: 'flex-start',
-  },
-  stockIndicatorText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  // Stepper Container
-  stepperContainer: {
-    borderWidth: 1,
-    borderRadius: 4,
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  stepBtn: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperInput: {
-    flex: 1,
-    fontSize: 18,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-    textAlign: 'center',
-  },
-  inputBox: {
-    height: 48,
-    borderWidth: 1,
-    borderRadius: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    gap: 10,
-  },
-  currencyPrefix: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  dateText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  // Total Card
-  totalCard: {
-    borderTopWidth: 1,
-    paddingTop: 16,
-    marginBottom: 24,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  totalLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  totalSub: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  totalAmountRow: {
-    alignItems: 'flex-end',
-  },
-  totalAmount: {
-    fontSize: 28,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  // Details Section
-  detailsSection: {
-    marginBottom: 24,
-  },
-  detailsTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 10,
-  },
-  submitButton: {
-    height: 50,
-    borderRadius: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-  },
+  content: { width: '100%', maxWidth: layout.contentWidth, alignSelf: 'center', padding: layout.gutter, paddingBottom: 40, gap: layout.gap },
+  label: { fontSize: 15, fontWeight: '700' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { minHeight: layout.touchTarget, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderRadius: layout.controlRadius },
+  card: { padding: layout.gutter, borderWidth: 1, borderRadius: layout.cardRadius, gap: layout.gap },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: layout.gap },
+  field: { flexGrow: 1, flexBasis: 130, gap: 8 },
+  input: { minHeight: layout.touchTarget, borderWidth: 1, borderRadius: layout.controlRadius, padding: 12, fontSize: 16, justifyContent: 'center' },
+  total: { fontSize: 24, fontFamily: 'Manrope_800ExtraBold' },
+  button: { minHeight: layout.touchTarget, borderRadius: layout.controlRadius, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  buttonText: { color: '#FFF', fontWeight: '700', fontSize: 16 },
 });

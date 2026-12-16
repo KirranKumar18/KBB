@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, Alert, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateFieldPicker from '../components/DateFieldPicker';
+import { useAppAlert } from '../components/AppAlert';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
@@ -11,12 +12,15 @@ import { getCurrentStock } from '../database/queries/inventoryQueries';
 import { ChipSelector, ConfirmDialog } from '../components';
 import { PreformType } from '../types';
 import { formatDate } from '../utils/dateHelpers';
-import { formatCurrency } from '../utils/formatCurrency';
+import { formatCurrency, formatNumber } from '../utils/formatCurrency';
+import { getCaseProductConfig } from '../constants/cases';
+import { readSaleDetails, writeSaleDetails } from '../utils/saleDetails';
 
 export default function EditSaleScreen({ navigation, route }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
-  const { triggerRefresh } = useAppStore();
+  const { refreshKey, triggerRefresh } = useAppStore();
   const { saleId } = route.params;
 
   const [preformTypes, setPreformTypes] = useState<PreformType[]>([]);
@@ -26,6 +30,8 @@ export default function EditSaleScreen({ navigation, route }: any) {
   const [customer, setCustomer] = useState('');
   const [date, setDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [billNo, setBillNo] = useState('');
+  const [vehicleNo, setVehicleNo] = useState('');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -45,11 +51,15 @@ export default function EditSaleScreen({ navigation, route }: any) {
       const sale = await getSaleById(db, saleId);
       if (sale) {
         setPreformTypeId(sale.preform_type_id);
-        setQuantity(String(sale.quantity));
-        setRate(String(sale.rate));
+        const packSize = getCaseProductConfig(sale.preform_name)?.bottlesPerCase ?? 1;
+        setQuantity(String(sale.quantity / packSize));
+        setRate(String(sale.rate * packSize));
         setCustomer(sale.customer);
         setDate(sale.date);
-        setNotes(sale.notes);
+        const details = readSaleDetails(sale.notes);
+        setNotes(details.notes);
+        setBillNo(details.billNo);
+        setVehicleNo(details.vehicleNo);
         setOriginalQuantity(sale.quantity);
         setOriginalTypeId(sale.preform_type_id);
       }
@@ -60,41 +70,51 @@ export default function EditSaleScreen({ navigation, route }: any) {
   // Fetch available stock whenever the selected type changes
   useEffect(() => {
     if (!preformTypeId || loading) return;
+    let current = true;
     (async () => {
       setLoadingStock(true);
       try {
         const stock = await getCurrentStock(db, preformTypeId);
         // If editing the same type, add back the original quantity (since we're replacing it)
         const adjustedStock = preformTypeId === originalTypeId ? stock + originalQuantity : stock;
-        setAvailableStock(adjustedStock);
+        if (current) setAvailableStock(adjustedStock);
       } catch (err) {
         console.error('Error fetching stock:', err);
-        setAvailableStock(null);
+        if (current) setAvailableStock(null);
       } finally {
-        setLoadingStock(false);
+        if (current) setLoadingStock(false);
       }
     })();
-  }, [db, preformTypeId, loading, originalTypeId, originalQuantity]);
+    return () => { current = false; };
+  }, [db, preformTypeId, loading, originalTypeId, originalQuantity, refreshKey]);
 
-  const total = (parseFloat(quantity) || 0) * (parseFloat(rate) || 0);
+  const packSize = getCaseProductConfig(preformTypes.find(type => type.id === preformTypeId)?.name ?? '')?.bottlesPerCase ?? 1;
+  const bottleQuantity = Number(quantity) * packSize;
+  const numQty = Math.round(bottleQuantity);
+  const numRate = Number(rate);
+  const total = (Number(quantity) || 0) * (numRate || 0);
 
   const handleSave = async () => {
-    if (!preformTypeId || !quantity || !rate) { Alert.alert('Error', 'Fill in all required fields.'); return; }
-    const numQty = parseFloat(quantity) || 0;
-    if (availableStock !== null && numQty > availableStock) {
-      const typeName = preformTypes.find(t => t.id === preformTypeId)?.name || 'this item';
-      Alert.alert(
-        'Insufficient Stock',
-        `You only have ${availableStock} units of ${typeName} available. Cannot sell ${numQty} units.`
-      );
+    if (!preformTypeId || !Number.isSafeInteger(numQty) || numQty <= 0 || Math.abs(bottleQuantity - numQty) > 0.000001) {
+      showAlert('Invalid Quantity', 'Enter a positive case quantity that converts to a whole number of bottles.');
+      return;
+    }
+    if (!Number.isFinite(numRate) || numRate <= 0 || !Number.isFinite(total)) {
+      showAlert('Invalid Rate', 'Enter a positive price per case.');
       return;
     }
     setSaving(true);
     try {
-      await updateSale(db, saleId, preformTypeId, parseFloat(quantity), parseFloat(rate), customer.trim(), date, notes.trim());
+      const stock = await getCurrentStock(db, preformTypeId);
+      const sellableStock = stock + (preformTypeId === originalTypeId ? originalQuantity : 0);
+      if (numQty > sellableStock) {
+        showAlert('Insufficient Stock', `Available to sell: ${formatNumber(Math.max(0, sellableStock))} bottles. Requested: ${formatNumber(numQty)} bottles.`);
+        return;
+      }
+      await updateSale(db, saleId, preformTypeId, numQty, numRate / packSize, customer.trim(), date, writeSaleDetails(notes, billNo, vehicleNo));
       triggerRefresh();
       navigation.goBack();
-    } catch (err) { Alert.alert('Error', 'Failed to update sale.'); } finally { setSaving(false); }
+    } catch (err) { showAlert('Error', 'Failed to update sale.'); } finally { setSaving(false); }
   };
 
   const handleDelete = async () => {
@@ -113,7 +133,7 @@ export default function EditSaleScreen({ navigation, route }: any) {
           <MaterialCommunityIcons name="calendar" size={20} color={colors.primary} />
           <Text style={[styles.dateText, { color: colors.text }]}>{date ? formatDate(date) : 'Select date'}</Text>
         </TouchableOpacity>
-        {showDatePicker && <DateTimePicker value={new Date(date + 'T00:00:00')} mode="date" onChange={(_, d) => { setShowDatePicker(false); if (d) setDate(d.toISOString().split('T')[0]); }} />}
+        {showDatePicker && <DateFieldPicker value={date} onChange={setDate} onClose={() => setShowDatePicker(false)} />}
 
         <View style={styles.fieldGroup}>
           <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Customer</Text>
@@ -134,21 +154,34 @@ export default function EditSaleScreen({ navigation, route }: any) {
             <Text style={[styles.stockIndicatorText, {
               color: availableStock !== null && availableStock <= 0 ? colors.error : colors.success,
             }]}>
-              {loadingStock ? 'Checking stock...' : availableStock !== null ? `${availableStock} units available` : 'Stock unavailable'}
+              {loadingStock ? 'Checking stock...' : availableStock !== null ? `${formatNumber(Math.max(0, availableStock))} bottles available to sell` : 'Stock unavailable'}
             </Text>
           </View>
         )}
 
         <View style={styles.rowInputs}>
           <View style={styles.halfField}>
-            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Quantity</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Quantity (cases)</Text>
             <TextInput style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text }]} value={quantity} onChangeText={setQuantity} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textTertiary} />
           </View>
           <View style={styles.halfField}>
-            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Rate (₹/unit)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Price per case (₹)</Text>
             <TextInput style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text }]} value={rate} onChangeText={setRate} keyboardType="numeric" placeholder="0.00" placeholderTextColor={colors.textTertiary} />
           </View>
         </View>
+
+        <Text style={{ color: colors.textSecondary, marginBottom: 16 }}>{packSize} bottles per case · {formatNumber(numQty)} bottles</Text>
+
+        {([
+          ['Bill no (optional)', billNo, setBillNo],
+          ['Vehicle no (optional)', vehicleNo, setVehicleNo],
+        ] as const).map(([label, value, onChangeText]) => (
+          <View key={label} style={styles.fieldGroup}>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
+            <TextInput accessibilityLabel={label} style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text }]}
+              value={value} onChangeText={onChangeText} maxLength={150} />
+          </View>
+        ))}
 
         <View style={[styles.totalRow, { backgroundColor: colors.primaryLight + '15' }]}>
           <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>Total</Text>
@@ -162,7 +195,7 @@ export default function EditSaleScreen({ navigation, route }: any) {
 
         <TouchableOpacity style={[styles.saveButton, { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 }]} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
           <MaterialCommunityIcons name="check-circle" size={22} color="#FFF" />
-          <Text style={styles.saveText}>{saving ? 'Saving...' : 'Update Sale'}</Text>
+          <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save changes'}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.deleteBtn, { borderColor: colors.error }]} onPress={() => setShowDelete(true)} activeOpacity={0.7}>
           <MaterialCommunityIcons name="trash-can-outline" size={20} color={colors.error} />
@@ -170,7 +203,7 @@ export default function EditSaleScreen({ navigation, route }: any) {
         </TouchableOpacity>
         <View style={{ height: 40 }} />
       </ScrollView>
-      <ConfirmDialog visible={showDelete} title="Delete Sale" message="This will soft-delete the sale entry." confirmLabel="Delete" destructive icon="trash-can-outline" onConfirm={handleDelete} onCancel={() => setShowDelete(false)} />
+      <ConfirmDialog visible={showDelete} title="Delete Sale" message="This restores the stock and keeps the sale in the operations log." confirmLabel="Delete" destructive icon="trash-can-outline" onConfirm={handleDelete} onCancel={() => setShowDelete(false)} />
     </KeyboardAvoidingView>
   );
 }
@@ -181,9 +214,9 @@ const styles = StyleSheet.create({
   dateText: { flex: 1, fontSize: 16, fontWeight: '600' },
   fieldGroup: { marginBottom: 16 }, fieldLabel: { fontSize: 14, fontWeight: '600', marginBottom: 8, marginLeft: 4 },
   input: { borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 16 }, notesInput: { minHeight: 80, textAlignVertical: 'top' },
-  rowInputs: { flexDirection: 'row', gap: 12, marginBottom: 16 }, halfField: { flex: 1 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderRadius: 12, marginBottom: 16 },
-  totalLabel: { fontSize: 16, fontWeight: '600' }, totalValue: { fontSize: 22, fontWeight: '800' },
+  rowInputs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 }, halfField: { flexGrow: 1, flexBasis: 135 },
+  totalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', padding: 16, borderRadius: 12, marginBottom: 16 },
+  totalLabel: { fontSize: 16, fontWeight: '600' }, totalValue: { fontSize: 22, fontFamily: 'Manrope_800ExtraBold' },
   saveButton: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 18, borderRadius: 14, gap: 10, marginBottom: 12 },
   saveText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
   deleteBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1.5, gap: 8 },

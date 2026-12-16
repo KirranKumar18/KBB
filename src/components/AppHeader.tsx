@@ -1,19 +1,20 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
+import { layout } from '../theme/layout';
 
 interface AppHeaderProps {
   title?: string;
   onProfilePress?: () => void;
-  rightAction?: React.ReactNode;
+  onClose?: () => void;
 }
 
 export default function AppHeader({
-  title = 'PREFORM STOCK',
+  title = 'KB Beverages',
   onProfilePress,
-  rightAction,
+  onClose,
 }: AppHeaderProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -25,22 +26,24 @@ export default function AppHeader({
         {
           backgroundColor: colors.surface,
           borderBottomColor: colors.border,
-          paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 12 : 8),
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         },
       ]}
     >
       <View style={styles.content}>
-        <Text style={[styles.title, { color: colors.primary }]}>{title}</Text>
-        {rightAction ? (
-          rightAction
-        ) : (
-          <TouchableOpacity
-            style={[styles.avatar, { backgroundColor: colors.primary }]}
-            onPress={onProfilePress}
-            activeOpacity={0.8}
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{title}</Text>
+        {(onClose || onProfilePress) && (
+          <Pressable
+            style={styles.action}
+            accessibilityRole="button"
+            accessibilityLabel={onClose ? 'Close form' : 'Settings'}
+            onPress={onClose ?? onProfilePress}
+            android_ripple={{ color: colors.borderLight, borderless: true }}
           >
-            <MaterialCommunityIcons name="account" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
+            <MaterialCommunityIcons name={onClose ? 'close' : 'account-circle-outline'} size={26} color={colors.primary} />
+          </Pressable>
         )}
       </View>
     </View>
@@ -53,22 +56,24 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   content: {
-    height: 52,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingStart: layout.gutter,
+    paddingEnd: 8,
+    gap: 8,
   },
   title: {
     fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontWeight: '700',
+    flexShrink: 1,
+    paddingVertical: 8,
   },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  action: {
+    width: layout.touchTarget,
+    height: layout.touchTarget,
+    borderRadius: layout.touchTarget / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

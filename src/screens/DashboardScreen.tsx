@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Dimensions,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Pressable, useWindowDimensions,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Path, Line, Circle, G } from 'react-native-svg';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -15,8 +16,6 @@ import { formatCurrency, formatNumber } from '../utils/formatCurrency';
 
 import { EmptyState, AppHeader } from '../components';
 import { getCaseProductConfig, CASE_PRODUCTS } from '../constants/cases';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 type StockFilterTab = 'products' | 'raw_material';
 
@@ -39,12 +38,13 @@ interface ProductSalesData {
   key: string;
   displayName: string;
   color: string;
-  // Each entry: { date, casesSold, revenue }
+  // Each entry: { date, cases, revenue }
   dailyData: { date: string; cases: number; revenue: number }[];
 }
 
 export default function DashboardScreen({ navigation }: any) {
   const db = useSQLiteContext();
+  const { width: screenWidth } = useWindowDimensions();
   const { colors } = useTheme();
   const { stockSummaries, setStockSummaries, refreshKey } = useAppStore();
   const [refreshing, setRefreshing] = useState(false);
@@ -102,7 +102,7 @@ export default function DashboardScreen({ navigation }: any) {
 
       setTotalSalesRevenue(totalRev);
 
-      const chartData: ProductSalesData[] = CASE_PRODUCTS
+      const chartData: ProductSalesData[] = [...CASE_PRODUCTS]
         .sort((a, b) => (PRODUCT_ORDER_KEYS[a.key] ?? 99) - (PRODUCT_ORDER_KEYS[b.key] ?? 99))
         .map(cfg => ({
           key: cfg.key,
@@ -118,11 +118,13 @@ export default function DashboardScreen({ navigation }: any) {
     } catch (err) {
       console.error('Dashboard load error:', err);
     }
-  }, [db]);
+  }, [db, setStockSummaries]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData, refreshKey]);
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData, refreshKey])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -154,7 +156,7 @@ export default function DashboardScreen({ navigation }: any) {
   const displayedSummaries = stockTab === 'products' ? productSummaries : rawMaterialSummaries;
 
   // Build SVG multi-line chart for sales by product (in cases)
-  const chartWidth = Math.max(280, SCREEN_WIDTH - 64);
+  const chartWidth = Math.max(280, Math.min(screenWidth, 720) - 64);
   const chartHeight = 160;
   const chartPaddingLeft = 36;
   const chartPaddingBottom = 20;
@@ -227,7 +229,6 @@ export default function DashboardScreen({ navigation }: any) {
         }
         showsVerticalScrollIndicator={false}
       >
-
         {/* Current Stock Section Header */}
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Current Stock</Text>
@@ -479,8 +480,23 @@ export default function DashboardScreen({ navigation }: any) {
           )}
         </View>
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 24 }} />
       </ScrollView>
+
+      <View style={[styles.footer, { backgroundColor: colors.background, borderTopColor: colors.borderLight }]}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('Features')}
+          style={({ pressed }) => [
+            styles.featuresBtn,
+            { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <MaterialCommunityIcons name="view-grid-outline" size={20} color="#FFFFFF" />
+          <Text style={styles.featuresBtnText}>All features</Text>
+          <MaterialCommunityIcons name="arrow-right" size={20} color="#FFFFFF" />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -491,7 +507,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 40,
+    paddingBottom: 20,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   // Card Stripe
   cardStripe: {
@@ -700,5 +719,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  footer: {
+    padding: 16,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
+  featuresBtn: {
+    minHeight: 52,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  featuresBtnText: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

@@ -44,3 +44,5 @@ yarn-error.*
 .agents
 .claude
 .playwright-mcp
+.codex/
+.vercel/

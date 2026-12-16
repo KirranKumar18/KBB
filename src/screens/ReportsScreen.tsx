@@ -1,27 +1,27 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useAppAlert } from '../components/AppAlert';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
-import { getMonthlyReports } from '../database/queries/reportQueries';
+import { getMonthlyReports, getMonthlyStockMovements } from '../database/queries/reportQueries';
 import { generateMonthlyReport, downloadReport } from '../services/reportGenerator';
 import { getMonthName, getCurrentMonthYear, getPreviousMonthYear } from '../utils/dateHelpers';
-import { formatNumber } from '../utils/formatCurrency';
 import { AppHeader } from '../components';
 
 interface MonthlyLedgerRow {
   month: number;
   year: number;
-  closingStock: number;
-  hasReport: boolean;
+  closingStock: string;
   filePath?: string;
 }
 
 export default function ReportsScreen({ navigation }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { refreshKey } = useAppStore();
@@ -34,75 +34,44 @@ export default function ReportsScreen({ navigation }: any) {
 
   const loadData = useCallback(async () => {
     try {
-      const dbReports = await getMonthlyReports(db);
-
-      // Query monthly in/out totals from purchases and sales
-      const inData = await db.getAllAsync<{ month: number; year: number; total_in: number }>(`
-        SELECT 
-          CAST(strftime('%m', date) AS INTEGER) as month,
-          CAST(strftime('%Y', date) AS INTEGER) as year,
-          COALESCE(SUM(quantity), 0) as total_in
-        FROM purchases
-        WHERE deleted_at IS NULL
-        GROUP BY year, month
-      `);
-
-      const outData = await db.getAllAsync<{ month: number; year: number; total_out: number }>(`
-        SELECT 
-          CAST(strftime('%m', date) AS INTEGER) as month,
-          CAST(strftime('%Y', date) AS INTEGER) as year,
-          COALESCE(SUM(quantity), 0) as total_out
-        FROM sales
-        WHERE deleted_at IS NULL
-        GROUP BY year, month
-      `);
-
-      const monthMap = new Map<string, { month: number; year: number; totalIn: number; totalOut: number }>();
-      
-      // Seed with past 6 months
-      let cur = getCurrentMonthYear();
-      for (let i = 0; i < 6; i++) {
-        const key = `${cur.year}-${String(cur.month).padStart(2, '0')}`;
-        monthMap.set(key, { month: cur.month, year: cur.year, totalIn: 0, totalOut: 0 });
-        cur = getPreviousMonthYear(cur.month, cur.year);
+      const [dbReports, movements] = await Promise.all([
+        getMonthlyReports(db),
+        getMonthlyStockMovements(db),
+      ]);
+      const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`;
+      const movementsByMonth = new Map<string, typeof movements>();
+      for (const movement of movements) {
+        const month = movementsByMonth.get(movement.monthKey) ?? [];
+        month.push(movement);
+        movementsByMonth.set(movement.monthKey, month);
       }
 
-      inData.forEach(item => {
-        const key = `${item.year}-${String(item.month).padStart(2, '0')}`;
-        const existing = monthMap.get(key) || { month: item.month, year: item.year, totalIn: 0, totalOut: 0 };
-        existing.totalIn = item.total_in;
-        monthMap.set(key, existing);
+      const reportPaths = new Map<string, string>();
+      for (const report of dbReports) {
+        const key = monthKey(report.year, report.month);
+        if (!reportPaths.has(key)) reportPaths.set(key, report.file_path);
+      }
+
+      const months = new Set([...movementsByMonth.keys(), ...reportPaths.keys()]);
+      let current = getCurrentMonthYear();
+      for (let i = 0; i < 6; i++) {
+        months.add(monthKey(current.year, current.month));
+        current = getPreviousMonthYear(current.month, current.year);
+      }
+
+      const balances = new Map<string, number>();
+      const rows = [...months].sort().map((key): MonthlyLedgerRow => {
+        for (const { unit, quantity } of movementsByMonth.get(key) ?? []) {
+          balances.set(unit, (balances.get(unit) ?? 0) + quantity);
+        }
+        const closingStock = [...balances].map(([unit, quantity]) =>
+          `${quantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${unit}`
+        ).join(' · ');
+        const [year, month] = key.split('-').map(Number);
+        return { year, month, closingStock, filePath: reportPaths.get(key) };
       });
 
-      outData.forEach(item => {
-        const key = `${item.year}-${String(item.month).padStart(2, '0')}`;
-        const existing = monthMap.get(key) || { month: item.month, year: item.year, totalIn: 0, totalOut: 0 };
-        existing.totalOut = item.total_out;
-        monthMap.set(key, existing);
-      });
-
-      const sortedKeys = Array.from(monthMap.keys()).sort().reverse();
-      const reportMap = new Map<string, string>();
-      dbReports.forEach(r => {
-        reportMap.set(`${r.year}-${String(r.month).padStart(2, '0')}`, r.file_path);
-      });
-
-      let runningStock = 0;
-      const rows: MonthlyLedgerRow[] = sortedKeys.map(k => {
-        const data = monthMap.get(k)!;
-        const filePath = reportMap.get(k);
-        const net = data.totalIn - data.totalOut;
-        runningStock += net;
-        return {
-          month: data.month,
-          year: data.year,
-          closingStock: Math.max(0, runningStock),
-          hasReport: !!filePath,
-          filePath,
-        };
-      });
-
-      setLedgerRows(rows);
+      setLedgerRows(rows.reverse());
     } catch (err) {
       console.error('Reports load data error:', err);
     }
@@ -117,15 +86,15 @@ export default function ReportsScreen({ navigation }: any) {
     setDownloadingKey(key);
     try {
       let path = row.filePath;
-      if (!path) {
+      if (!path || Platform.OS === 'web') {
         path = await generateMonthlyReport(db, row.month, row.year);
         await loadData();
       }
-      const fileName = `PreformTracker_${getMonthName(row.month)}_${row.year}.xlsx`;
+      const fileName = `KB_Beverages_${getMonthName(row.month)}_${row.year}.xlsx`;
       await downloadReport(path, fileName);
     } catch (err: any) {
       console.error('Download report error:', err);
-      Alert.alert('Error', 'Failed to download report: ' + (err?.message || 'Unknown error'));
+      showAlert('Error', 'Failed to download report: ' + (err?.message || 'Unknown error'));
     } finally {
       setDownloadingKey(null);
     }
@@ -135,15 +104,19 @@ export default function ReportsScreen({ navigation }: any) {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <AppHeader title="PREFORM STOCK" onProfilePress={() => navigation.navigate('Settings')} />
-
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Screen Title */}
         <View style={styles.titleSection}>
-          <Text style={[styles.pageTitle, { color: colors.text }]}>Reports</Text>
+          <Text style={[styles.pageTitle, { color: colors.text }]}>Closing stock</Text>
           <Text style={[styles.pageSubtitle, { color: colors.textSecondary }]}>
-            Download monthly Excel ledger reports
+            {canDownloadReport ? 'View closing stock and download monthly Excel reports' : 'View closing stock by month. Excel downloads are available in Boss Mode.'}
           </Text>
+          {canDownloadReport && (
+            <TouchableOpacity accessibilityRole="button" style={[styles.downloadBtn, { alignSelf: 'flex-start', marginTop: 12, backgroundColor: colors.primary }]} onPress={() => navigation.navigate('AccountantExport')}>
+              <MaterialCommunityIcons name="file-excel-outline" color="#FFF" size={18} />
+              <Text style={{ color: '#FFF', fontWeight: '700' }}>Accountant export</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Monthly Reports List */}
@@ -162,7 +135,7 @@ export default function ReportsScreen({ navigation }: any) {
                     {getMonthName(row.month)} {row.year}
                   </Text>
                   <Text style={[styles.stockInfoText, { color: colors.textSecondary }]}>
-                    Closing Stock: {formatNumber(row.closingStock)}
+                    Closing Stock: {row.closingStock || '0'}
                   </Text>
                 </View>
 
@@ -200,7 +173,7 @@ export default function ReportsScreen({ navigation }: any) {
               activeOpacity={0.7}
             >
               <Text style={[styles.loadMoreText, { color: colors.primary }]}>
-                LOAD EARLIER MONTHS
+                Show earlier months
               </Text>
               <MaterialCommunityIcons name="chevron-down" size={18} color={colors.primary} />
             </TouchableOpacity>
@@ -225,8 +198,8 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   pageTitle: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 21,
+    fontFamily: 'Manrope_800ExtraBold',
     letterSpacing: -0.3,
   },
   pageSubtitle: {
@@ -237,10 +210,11 @@ const styles = StyleSheet.create({
   // Table Styling
   tableContainer: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
   },
   tableRow: {
+    flexWrap: 'wrap', gap: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -249,7 +223,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   monthCol: {
-    flex: 1,
+    flexGrow: 1, flexBasis: 138,
   },
   rowMonthText: {
     fontSize: 15,
@@ -261,11 +235,12 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   downloadBtn: {
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 6,
+    borderRadius: 12,
     gap: 6,
   },
   downloadBtnText: {

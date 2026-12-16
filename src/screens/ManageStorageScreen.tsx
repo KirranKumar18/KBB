@@ -29,7 +29,7 @@ export default function ManageStorageScreen() {
     try {
       const info = await getStorageInfo(db);
       setStorageInfo(info);
-      
+
       const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
       try {
         const fileInfo = await FileSystem.getInfoAsync(dbPath);
@@ -55,7 +55,7 @@ export default function ManageStorageScreen() {
   const handleBackup = async () => {
     try {
       const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
-      const backupPath = `${FileSystem.cacheDirectory}preformtracker_backup_${Date.now()}.db`;
+      const backupPath = `${FileSystem.cacheDirectory}KB_Beverages_backup_${Date.now()}.db`;
       await FileSystem.copyAsync({ from: dbPath, to: backupPath });
       await Sharing.shareAsync(backupPath, { mimeType: 'application/octet-stream', dialogTitle: 'Backup Database' });
     } catch (err) {
@@ -84,7 +84,7 @@ export default function ManageStorageScreen() {
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.scrollContent}>
-      {/* Storage Usage */}
+      {/* Device storage */}
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
         <View style={styles.cardHeader}>
           <MaterialCommunityIcons name="database" size={24} color={colors.primary} />
@@ -92,7 +92,7 @@ export default function ManageStorageScreen() {
         </View>
         <View style={[styles.sizeDisplay, { backgroundColor: colors.surfaceElevated }]}>
           <Text style={[styles.sizeValue, { color: colors.primary }]}>{dbSize || 'Calculating...'}</Text>
-          <Text style={[styles.sizeLabel, { color: colors.textTertiary }]}>Database Size</Text>
+          <Text style={[styles.sizeLabel, { color: colors.textTertiary }]}>Database size</Text>
         </View>
         {storageInfo && (
           <View style={styles.statsRow}>
@@ -108,6 +108,10 @@ export default function ManageStorageScreen() {
               <Text style={[styles.statValue, { color: colors.text }]}>{storageInfo.adjustmentCount}</Text>
               <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Adjustments</Text>
             </View>
+            <View style={styles.statItem}>
+              <Text style={[styles.statValue, { color: colors.text }]}>{storageInfo.reportCount}</Text>
+              <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Reports</Text>
+            </View>
           </View>
         )}
       </View>
@@ -115,7 +119,7 @@ export default function ManageStorageScreen() {
       {/* Monthly Breakdown */}
       {storageInfo && storageInfo.monthlyBreakdown.length > 0 && (
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-          <Text style={[styles.cardTitle, { color: colors.text, marginBottom: 12 }]}>Records by Month</Text>
+          <Text style={[styles.cardTitle, { color: colors.text, marginBottom: 12 }]}>Records by month</Text>
           {storageInfo.monthlyBreakdown.slice(0, 12).map(m => {
             const key = `${m.year}-${String(m.month).padStart(2, '0')}`;
             const hasReport = reportsForRange.has(key);
@@ -141,7 +145,7 @@ export default function ManageStorageScreen() {
 
       {/* Delete by Date Range */}
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>Delete Old Records</Text>
+        <Text style={[styles.cardTitle, { color: colors.text }]}>Clear old records</Text>
         <Text style={[styles.cardDesc, { color: colors.textSecondary }]}>
           Permanently delete all records before a chosen date. This frees up storage. Records with generated reports are safe to delete.
         </Text>
@@ -169,7 +173,7 @@ export default function ManageStorageScreen() {
           activeOpacity={0.85}
         >
           <MaterialCommunityIcons name="delete-sweep" size={20} color="#FFF" />
-          <Text style={styles.deleteBtnText}>Delete & Compact Database</Text>
+          <Text style={styles.deleteBtnText}>Delete old records</Text>
         </TouchableOpacity>
       </View>
 
@@ -177,7 +181,7 @@ export default function ManageStorageScreen() {
       <TouchableOpacity style={[styles.backupCard, { backgroundColor: colors.warningLight, borderColor: colors.warning + '40' }]} onPress={handleBackup}>
         <MaterialCommunityIcons name="shield-alert-outline" size={24} color={colors.warning} />
         <View style={{ flex: 1 }}>
-          <Text style={[styles.backupTitle, { color: colors.text }]}>Backup before cleanup</Text>
+          <Text style={[styles.backupTitle, { color: colors.text }]}>Back up database</Text>
           <Text style={[styles.backupDesc, { color: colors.textSecondary }]}>
             Tap to export a database backup before deleting records.
           </Text>
@@ -206,13 +210,13 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 16 },
   card: { borderRadius: 16, padding: 20, borderWidth: 1, marginBottom: 16 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
-  cardTitle: { fontSize: 18, fontWeight: '700' },
+  cardTitle: { fontSize: 18, fontFamily: 'Manrope_700Bold' },
   cardDesc: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
   sizeDisplay: { padding: 20, borderRadius: 12, alignItems: 'center', marginBottom: 16 },
   sizeValue: { fontSize: 28, fontWeight: '800' },
   sizeLabel: { fontSize: 13, marginTop: 4 },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-around' },
-  statItem: { alignItems: 'center' },
+  statsRow: { flexWrap: 'wrap', rowGap: 10, flexDirection: 'row', justifyContent: 'space-around' },
+  statItem: { flexBasis: '50%', alignItems: 'center' },
   statValue: { fontSize: 18, fontWeight: '700' },
   statLabel: { fontSize: 12, marginTop: 2 },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 0.5 },
