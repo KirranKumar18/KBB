@@ -1,7 +1,7 @@
 import type { MaterialCommunityIcons } from '@expo/vector-icons';
 
 export type FeatureName =
-  'AddSale' | 'AddPurchase' | 'AddCase' | 'StockAdjustment' | 'Products' | 'Materials' | 'InventoryPlanning' | 'ProductionPlan' | 'SalesList' | 'PurchaseList' | 'Cases' | 'Collections' | 'OperationsLog' | 'SalesTrend' | 'Reports' | 'AccountantExport' | 'ManagePreformTypes' | 'ManageStorage' | 'Settings';
+  'StaffAccess' | 'ImportInventory' | 'AddSale' | 'AddPurchase' | 'AddCase' | 'StockAdjustment' | 'Products' | 'Materials' | 'InventoryPlanning' | 'ProductionPlan' | 'SalesList' | 'PurchaseList' | 'Cases' | 'Collections' | 'OperationsLog' | 'SalesTrend' | 'Reports' | 'AccountantExport' | 'ManagePreformTypes' | 'ManageStorage' | 'Settings';
 
 type Feature = {
   name: FeatureName;
@@ -36,7 +36,9 @@ export const groups: { title: string; items: Feature[] }[] = [
     { name: 'AccountantExport', title: 'Accountant export', icon: 'file-excel-outline', boss: true },
   ] },
   { title: 'Manage', items: [
-    { name: 'ManagePreformTypes', title: 'Preform types', icon: 'shape-outline', boss: true },
+    { name: 'StaffAccess', title: 'Staff access', icon: 'account-check-outline', boss: true },
+    { name: 'ImportInventory', title: 'Import device inventory', icon: 'database-import-outline', boss: true },
+    { name: 'ManagePreformTypes', title: 'Raw material list', icon: 'shape-outline', boss: true },
     { name: 'ManageStorage', title: 'Storage and backup', icon: 'database-outline', boss: true },
     { name: 'Settings', title: 'Settings', icon: 'cog-outline' },
   ] },

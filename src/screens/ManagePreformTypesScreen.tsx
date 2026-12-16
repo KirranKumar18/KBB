@@ -1,3 +1,5 @@
+import { isFinishedBottle } from '../utils/materials';
+import { useAppAlert } from '../components/AppAlert';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Alert, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -9,6 +11,7 @@ import { PreformType } from '../types';
 import { ConfirmDialog } from '../components';
 
 export default function ManagePreformTypesScreen() {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { triggerRefresh } = useAppStore();
@@ -24,41 +27,52 @@ export default function ManagePreformTypesScreen() {
 
   const load = async () => {
     const data = await getAllPreformTypesIncludingInactive(db);
-    setTypes(data);
+    setTypes(data.filter(item => !isFinishedBottle(item.name)));
   };
 
-  useEffect(() => { load(); }, []);
+  const refreshKey = useAppStore(state => state.refreshKey);
+  useEffect(() => { void load(); }, [db, refreshKey]);
 
   const handleAdd = async () => {
-    if (!newName.trim()) { Alert.alert('Error', 'Enter a name.'); return; }
-    await addPreformType(db, newName.trim(), 'units', parseInt(newThreshold) || 500);
-    triggerRefresh();
-    setNewName('');
-    setNewThreshold('500');
-    setShowAdd(false);
-    load();
+    if (!newName.trim()) { showAlert('Error', 'Enter a name.'); return; }
+    if (isFinishedBottle(newName)) { showAlert('Raw materials only', 'Finished bottles are managed through production.'); return; }
+    try {
+      await addPreformType(db, newName.trim(), 'units', parseInt(newThreshold) || 500);
+      triggerRefresh();
+      setNewName('');
+      setNewThreshold('500');
+      setShowAdd(false);
+      await load();
+    } catch (error) { showAlert('Could not update inventory item', error instanceof Error ? error.message : 'Please try again.'); }
   };
 
   const handleUpdate = async () => {
     if (editId === null || !editName.trim()) return;
-    await updatePreformType(db, editId, { name: editName.trim(), low_stock_threshold: parseInt(editThreshold) || 500 });
-    triggerRefresh();
-    setEditId(null);
-    load();
+    if (isFinishedBottle(editName)) { showAlert('Raw materials only', 'Use a raw material name.'); return; }
+    try {
+      await updatePreformType(db, editId, { name: editName.trim(), low_stock_threshold: parseInt(editThreshold) || 500 });
+      triggerRefresh();
+      setEditId(null);
+      await load();
+    } catch (error) { showAlert('Could not update inventory item', error instanceof Error ? error.message : 'Please try again.'); }
   };
 
   const handleDeactivate = async () => {
     if (deactivateId === null) return;
-    await deactivatePreformType(db, deactivateId);
-    triggerRefresh();
-    setDeactivateId(null);
-    load();
+    try {
+      await deactivatePreformType(db, deactivateId);
+      triggerRefresh();
+      setDeactivateId(null);
+      await load();
+    } catch (error) { showAlert('Could not update inventory item', error instanceof Error ? error.message : 'Please try again.'); }
   };
 
   const handleReactivate = async (id: number) => {
-    await reactivatePreformType(db, id);
-    triggerRefresh();
-    load();
+    try {
+      await reactivatePreformType(db, id);
+      triggerRefresh();
+      await load();
+    } catch (error) { showAlert('Could not update inventory item', error instanceof Error ? error.message : 'Please try again.'); }
   };
 
   return (
@@ -116,7 +130,7 @@ export default function ManagePreformTypesScreen() {
         ListFooterComponent={
           showAdd ? (
             <View style={[styles.addCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>
-              <TextInput style={[styles.input, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, color: colors.text }]} value={newName} onChangeText={setNewName} placeholder="e.g., 750ml" placeholderTextColor={colors.textTertiary} autoFocus />
+              <TextInput style={[styles.input, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, color: colors.text }]} value={newName} onChangeText={setNewName} placeholder="e.g., Carton" placeholderTextColor={colors.textTertiary} autoFocus />
               <TextInput style={[styles.input, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, color: colors.text, marginTop: 8 }]} value={newThreshold} onChangeText={setNewThreshold} placeholder="Low stock threshold" placeholderTextColor={colors.textTertiary} keyboardType="numeric" />
               <View style={styles.editActions}>
                 <TouchableOpacity style={[styles.editBtn, { backgroundColor: colors.primary }]} onPress={handleAdd}>

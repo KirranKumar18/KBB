@@ -1,3 +1,4 @@
+import { demoEnabled } from '../services/supabase';
 import Brand from '../components/Brand';
 import { heading } from '../theme';
 import React, { useState } from 'react';
@@ -47,7 +48,7 @@ export default function LoginScreen({ navigation, route }: any) {
 
     try {
       if (isSignUp) {
-        await signUp(username.trim(), password, selectedRole);
+        await signUp(username.trim(), password, 'manager');
       } else {
         await signIn(username.trim(), password);
       }
@@ -88,48 +89,6 @@ export default function LoginScreen({ navigation, route }: any) {
                 <Text style={[styles.errorText, { color: colors.error }]}>{displayedError}</Text>
               </View>
             ) : null}
-
-            {/* Role Selection when creating staff */}
-            {isSignUp && (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Role</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                  <TouchableOpacity
-                    style={[
-                      styles.roleButton,
-                      {
-                        backgroundColor: selectedRole === 'boss' ? colors.primaryLight + '25' : colors.surfaceElevated,
-                        borderColor: selectedRole === 'boss' ? colors.primary : colors.border,
-                      },
-                    ]}
-                    onPress={() => setSelectedRole('boss')}
-                  >
-                    <MaterialCommunityIcons name="shield-crown" size={18} color={colors.primary} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.roleButtonTitle, { color: colors.text }]}>Boss</Text>
-                      <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>All Access</Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.roleButton,
-                      {
-                        backgroundColor: selectedRole === 'manager' ? colors.accentLight + '25' : colors.surfaceElevated,
-                        borderColor: selectedRole === 'manager' ? colors.accent : colors.border,
-                      },
-                    ]}
-                    onPress={() => setSelectedRole('manager')}
-                  >
-                    <MaterialCommunityIcons name="account-tie" size={18} color={colors.accent} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.roleButtonTitle, { color: colors.text }]}>Manager</Text>
-                      <Text style={[styles.roleButtonDesc, { color: colors.textTertiary }]}>Restricted</Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
 
             {/* Name / Username Field */}
             <View style={styles.inputGroup}>
@@ -230,10 +189,10 @@ export default function LoginScreen({ navigation, route }: any) {
               </Text>
             </TouchableOpacity>
 
-            {!isSignUp && <>
+            {!isSignUp && demoEnabled && <>
             <View style={styles.dividerRow}>
               <View style={[styles.dividerLine, { backgroundColor: colors.borderLight }]} />
-              <Text style={[styles.dividerText, { color: colors.textTertiary }]}>Quick access</Text>
+              <Text style={[styles.dividerText, { color: colors.textTertiary }]}>Local demo — changes stay on this device</Text>
               <View style={[styles.dividerLine, { backgroundColor: colors.borderLight }]} />
             </View>
 

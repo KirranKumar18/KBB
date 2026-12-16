@@ -43,7 +43,7 @@ const defaultFilter: TransactionFilter = {
 
 export const useAppStore = create<AppState>((set, get) => ({
   db: null,
-  setDb: (database) => set({ db: database }),
+  setDb: (database) => set({ db: database, stockSummaries: [], preformTypes: [] }),
 
   stockSummaries: [],
   setStockSummaries: (summaries) => set({ stockSummaries: summaries }),
@@ -54,14 +54,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   refreshKey: 0,
   triggerRefresh: () => {
     set((state) => ({ refreshKey: state.refreshKey + 1 }));
-    const db = get().db;
-    if (db) {
-      import('../services/syncService')
-        .then(({ syncWithCloud }) => {
-          syncWithCloud(db).catch(() => {});
-        })
-        .catch(() => {});
-    }
   },
 
   purchaseFilter: { ...defaultFilter },

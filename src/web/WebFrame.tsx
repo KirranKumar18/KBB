@@ -19,7 +19,7 @@ export function WebTheme({ children }: { children: React.ReactNode }) {
 }
 
 const forms = new Set(['AddSale', 'AddPurchase', 'AddCase', 'StockAdjustment', 'EditSale', 'EditPurchase',
-  'NewInvoice', 'Receipt', 'Settings', 'ManageStorage', 'ManagePreformTypes', 'AccountantExport', 'InventoryPlanning', 'ProductionPlan']);
+  'StaffAccess', 'ImportInventory', 'NewInvoice', 'Receipt', 'Settings', 'ManageStorage', 'ManagePreformTypes', 'AccountantExport', 'InventoryPlanning', 'ProductionPlan']);
 
 export function WebFrame({ children, navigation, route, title }: any) {
   const [open, setOpen] = useState(false);
@@ -29,12 +29,12 @@ export function WebFrame({ children, navigation, route, title }: any) {
   const boss = useAuthStore(state => state.isBoss());
   const { isDark, toggleTheme } = useTheme();
   const links = [
-    { name: 'Dashboard', title: 'Overview', icon: 'view-dashboard-outline' as const },
+    { name: 'Dashboard', title: 'Overview', icon: 'home-outline' as const },
     { name: 'Features', title: 'All features', icon: 'view-grid-outline' as const },
     { name: 'Products', title: 'Inventory', icon: 'package-variant' as const },
     { name: 'SalesList', title: 'Sales', icon: 'receipt-text-outline' as const },
     ...(boss ? [{ name: 'PurchaseList', title: 'Purchases', icon: 'truck-outline' as const }] : []),
-    { name: 'Reports', title: 'Reports', icon: 'file-chart-outline' as const },
+    { name: 'AddCase', title: 'Convert', icon: 'swap-horizontal' as const },
   ];
   const close = () => setOpen(false);
   useEffect(() => {
@@ -89,7 +89,7 @@ export function WebFrame({ children, navigation, route, title }: any) {
         </header>
         <main id="kb-content" tabIndex={-1} className={'kb-content' + (forms.has(route.name) ? ' kb-form-page' : '')}>
           {route.name !== 'Dashboard' && <div className="kb-page-heading"><div>
-            {navigation.canGoBack() && <button className="kb-text-button kb-back" onClick={() => navigation.goBack()}><Icon name="arrow-left" size={17} />Back</button>}
+            {route.name !== 'Features' && <button className="kb-text-button kb-back" onClick={() => navigation.reset({ index: 1, routes: [{ name: 'Dashboard' }, { name: 'Features' }] })}><Icon name="arrow-left" size={17} />All features</button>}
             <h1>{title}</h1></div></div>}
           <div className="kb-screen">{children}</div>
         </main>

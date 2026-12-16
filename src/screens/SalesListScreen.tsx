@@ -1,3 +1,4 @@
+import { useAppAlert } from '../components/AppAlert';
 import RecordRow from '../components/RecordRow';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -18,6 +19,7 @@ import { getCaseProductConfig } from '../constants/cases';
 import { readSaleDetails } from '../utils/saleDetails';
 
 export default function SalesListScreen({ navigation }: any) {
+  const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const { saleFilter, refreshKey, triggerRefresh } = useAppStore();
@@ -50,9 +52,11 @@ export default function SalesListScreen({ navigation }: any) {
 
   const handleDelete = async () => {
     if (deleteId === null) return;
-    await softDeleteSale(db, deleteId);
-    triggerRefresh();
-    setDeleteId(null);
+    try {
+      await softDeleteSale(db, deleteId);
+      triggerRefresh();
+      setDeleteId(null);
+    } catch (error) { showAlert('Could not delete sale', error instanceof Error ? error.message : 'Please try again.'); }
   };
 
   const renderItem = ({ item }: { item: SaleWithType }) => {

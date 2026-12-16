@@ -1,3 +1,4 @@
+import { isFinishedBottle } from '../utils/materials';
 import RecordRow from '../components/RecordRow';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -30,13 +31,13 @@ export default function PurchaseListScreen({ navigation }: any) {
   const loadPurchases = useCallback(async () => {
     try {
       const types = await getAllPreformTypes(db);
-      setPreformTypes(types);
+      setPreformTypes(types.filter(type => !isFinishedBottle(type.name)));
       const data = await getPurchases(db, {
         ...purchaseFilter,
         searchText,
         preformTypeId: selectedTypeFilter,
       }, 100, 0);
-      setPurchases(data);
+      setPurchases(data.filter(item => !isFinishedBottle(item.preform_name)));
     } catch (err) {
       console.error('Load purchases error:', err);
     }
@@ -153,7 +154,7 @@ export default function PurchaseListScreen({ navigation }: any) {
             title="No purchases found"
             message="Check your filters or add a purchase."
             actionLabel="Add Purchase"
-            onAction={() => navigation.navigate('AddPurchase')}
+            onAction={() => navigation.navigate('AddPurchase', { preformTypeId: selectedTypeFilter, materialName: preformTypes.find(type => type.id === selectedTypeFilter)?.name })}
           />
         }
       />
@@ -163,7 +164,7 @@ export default function PurchaseListScreen({ navigation }: any) {
         style={[styles.fab, { backgroundColor: colors.primary }]}
         accessibilityRole="button"
         accessibilityLabel="Add purchase"
-        onPress={() => navigation.navigate('AddPurchase')}
+        onPress={() => navigation.navigate('AddPurchase', { preformTypeId: selectedTypeFilter, materialName: preformTypes.find(type => type.id === selectedTypeFilter)?.name })}
         activeOpacity={0.85}
       >
         <MaterialCommunityIcons name="plus" size={28} color="#FFFFFF" />

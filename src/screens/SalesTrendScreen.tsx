@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { CASE_PRODUCTS, getCaseProductConfig } from '../constants/cases';
 import { heading, layout, subheading, useTheme } from '../theme';
@@ -13,7 +13,8 @@ export default function SalesTrendScreen() {
   const { colors } = useTheme();
   const { state, sales, refresh } = useOverview('sales');
   const [width, setWidth] = useState(260);
-  const dates = calendarDays(30);
+  const [period, setPeriod] = useState<7 | 30>(7);
+  const dates = calendarDays(period);
   const series = CASE_PRODUCTS.map((product, index) => {
     const rows = sales.filter(row => getCaseProductConfig(row.preform_name)?.key === product.key && dates.includes(row.date));
     const values = dates.map(date => rows.reduce((sum, row) =>
@@ -35,7 +36,10 @@ export default function SalesTrendScreen() {
       {state === 'loading' ? <ActivityIndicator color={colors.primary} /> : state === 'error' ?
         <Text style={{ color: colors.error }}>Couldn’t load sales. Pull down to retry.</Text> :
         <>
-          <Text style={muted}>Bottle sales · Last 30 days</Text>
+          <View style={[styles.row, { marginBottom: 18 }]} accessibilityLabel="Sales period">
+            {([7, 30] as const).map(days => <Pressable key={days} accessibilityRole="button" accessibilityState={{ selected: period === days }} onPress={() => setPeriod(days)} style={{ minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 10, backgroundColor: period === days ? colors.primary : colors.card }}><Text style={{ color: period === days ? '#FFF' : colors.text }}>{days === 7 ? '1 week' : '1 month'}</Text></Pressable>)}
+          </View>
+          <Text style={muted}>{period === 7 ? 'Sales this week' : 'Sales this month'} · Last {period} days</Text>
           <Text style={[styles.title, ink]}>{formatCurrency(series.reduce((sum, item) => sum + item.revenue, 0))}</Text>
           <View style={[styles.plot, { backgroundColor: colors.card }]}>
             <Text style={[styles.name, ink]}>Cases sold per day</Text>
@@ -52,7 +56,7 @@ export default function SalesTrendScreen() {
               </Svg>
             </View>
             <View style={styles.row}>
-              {[0, 14, 29].map(i => <Text key={i} style={muted}>{formatDate(dates[i]).slice(0, -5)}</Text>)}
+              {[0, Math.floor((period - 1) / 2), period - 1].map(i => <Text key={i} style={muted}>{formatDate(dates[i]).slice(0, -5)}</Text>)}
             </View>
           </View>
           {series.map(item => (

@@ -1,3 +1,6 @@
+import { purchaseSelection } from '../utils/materials';
+import { usesSharedInventory } from '../services/sharedInventory';
+import { addPreformType } from '../database/queries/preformTypeQueries';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -30,7 +33,7 @@ import {
   calculatePreformCount,
 } from '../constants/rawMaterials';
 
-export default function AddPurchaseScreen({ navigation }: any) {
+export default function AddPurchaseScreen({ navigation, route }: any) {
   const showAlert = useAppAlert();
   const db = useSQLiteContext();
   const { colors } = useTheme();
@@ -63,7 +66,7 @@ export default function AddPurchaseScreen({ navigation }: any) {
   useEffect(() => {
     (async () => {
       try {
-        await ensureRawMaterialsSeeded(db);
+        if (!usesSharedInventory()) await ensureRawMaterialsSeeded(db);
         const types = await getAllPreformTypes(db);
         setPreformTypes(types);
       } catch (err) {
@@ -134,6 +137,19 @@ export default function AddPurchaseScreen({ navigation }: any) {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    const select = async () => {
+      const type = route.params?.preformTypeId
+        ? await db.getFirstAsync<{ name: string }>('SELECT name FROM preform_types WHERE id=?', route.params.preformTypeId)
+        : null;
+      const selection = purchaseSelection(type?.name ?? route.params?.materialName);
+      if (active && selection) { handleSelectMaterial(selection.material); setSelectedVariety(selection.variety); }
+    };
+    void select().catch(() => showAlert('Could not select material', 'Choose the material manually.'));
+    return () => { active = false; };
+  }, [db, route.params?.preformTypeId, route.params?.materialName]);
+
   const handleStepQty = (delta: number) => {
     const current = parseFloat(quantity) || 0;
     const next = Math.max(0, current + delta);
@@ -189,12 +205,7 @@ export default function AddPurchaseScreen({ navigation }: any) {
           typeId = row.id;
         } else {
           // Insert if missing
-          const insertResult = await db.runAsync(
-            `INSERT INTO preform_types (name, unit_label, sort_order, low_stock_threshold, active)
-             VALUES (?, ?, 99, 500, 1)`,
-            [targetDbName, targetUnit]
-          );
-          typeId = insertResult.lastInsertRowId;
+          typeId = await addPreformType(db, targetDbName, targetUnit);
         }
       }
 
@@ -220,7 +231,7 @@ export default function AddPurchaseScreen({ navigation }: any) {
       navigation.goBack();
     } catch (err) {
       console.error('Save purchase error:', err);
-      showAlert('Error', 'Failed to save purchase entry.');
+      showAlert('Could not save purchase', err instanceof Error ? err.message : 'Please try again.');
     } finally {
       setSaving(false);
     }

@@ -1,7 +1,9 @@
+import StaffAccessScreen from '../screens/StaffAccessScreen';
+import ImportInventoryScreen from '../screens/ImportInventoryScreen';
 import React from 'react';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme, useFocusEffect } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { AccessibilityInfo, View, ActivityIndicator, Pressable, Platform } from 'react-native';
+import { AccessibilityInfo, BackHandler, View, ActivityIndicator, Pressable, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
@@ -32,6 +34,18 @@ import AccountantExportScreen from '../screens/AccountantExportScreen';
 import CollectionsScreen from '../screens/CollectionsScreen';
 
 
+function FeatureBackBoundary({ children, navigation, route }: any) {
+  useFocusEffect(React.useCallback(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (route.name === 'Dashboard') return false;
+      navigation.reset(route.name === 'Features' ? { index: 0, routes: [{ name: 'Dashboard' }] } : { index: 1, routes: [{ name: 'Dashboard' }, { name: 'Features' }] });
+      return true;
+    });
+    return () => listener.remove();
+  }, [navigation, route.name]));
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={{ flex: 1 }}>{children}</SafeAreaView>;
+}
+
 const Stack = createNativeStackNavigator();
 const features: Record<FeatureName, React.ComponentType<any>> = {
   Products: StockScreen, Materials: StockScreen, SalesTrend: SalesTrendScreen,
@@ -41,19 +55,14 @@ const features: Record<FeatureName, React.ComponentType<any>> = {
   PurchaseList: PurchaseListScreen, Reports: ReportsScreen, Collections: CollectionsScreen,
   AccountantExport: AccountantExportScreen, Settings: SettingsScreen,
   ManagePreformTypes: ManagePreformTypesScreen, ManageStorage: ManageStorageScreen,
-  OperationsLog: OperationsLogScreen,
+  OperationsLog: OperationsLogScreen, StaffAccess: StaffAccessScreen, ImportInventory: ImportInventoryScreen,
 };
 
 export default function AppNavigator() {
   const { colors, isDark } = useTheme();
-  const { isAuthenticated, restoreSession, isBoss } = useAuthStore();
-  const [restoring, setRestoring] = React.useState(true);
+  const { isAuthenticated, isBoss } = useAuthStore();
 
-  React.useEffect(() => {
-    restoreSession().finally(() => setRestoring(false));
-  }, [restoreSession]);
-
-  const base = isDark ? DarkTheme : DefaultTheme;
+const base = isDark ? DarkTheme : DefaultTheme;
   const navTheme = {
     ...base,
     colors: {
@@ -69,14 +78,6 @@ export default function AppNavigator() {
     return () => listener.remove();
   }, []);
 
-  if (restoring) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
-
   if (!isAuthenticated) {
     return (
       <NavigationContainer theme={navTheme} key="auth">
@@ -91,8 +92,8 @@ export default function AppNavigator() {
   return (
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator
-        screenLayout={({ children }) => (
-          <SafeAreaView edges={['bottom', 'left', 'right']} style={{ flex: 1 }}>{children}</SafeAreaView>
+        screenLayout={({ children, navigation, route }) => (
+          <FeatureBackBoundary navigation={navigation} route={route}>{children}</FeatureBackBoundary>
         )}
         screenOptions={({ navigation, route }) => ({
           animation: reduceMotion ? 'none' : Platform.OS === 'ios' ? 'default' : 'fade_from_bottom',
@@ -101,6 +102,14 @@ export default function AppNavigator() {
           headerTitleStyle: { fontFamily: 'Manrope_700Bold', fontSize: 18 },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
+          gestureEnabled: false,
+          headerLeft: route.name === 'Dashboard' ? undefined : () => (
+            <Pressable accessibilityLabel={route.name === 'Features' ? 'Back to overview' : 'Back to all features'} accessibilityRole="button"
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+              onPress={() => navigation.reset(route.name === 'Features' ? { index: 0, routes: [{ name: 'Dashboard' }] } : { index: 1, routes: [{ name: 'Dashboard' }, { name: 'Features' }] })}>
+              <MaterialCommunityIcons name="arrow-left" size={23} color={colors.text} />
+            </Pressable>
+          ),
           headerRight: route.name === 'Features' ? undefined : () => (
             <Pressable accessibilityLabel="Back to overview" accessibilityRole="button"
               style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }} onPress={() => navigation.popToTop()}>

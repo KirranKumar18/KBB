@@ -1,3 +1,5 @@
+import { useAuthStore } from '../store/useAuthStore';
+import AnimatedNumber from '../components/AnimatedNumber';
 import React from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
@@ -9,6 +11,7 @@ export default function StockScreen({ route, navigation }: any) {
   const { colors } = useTheme();
   const { stock, state, refresh } = useOverview('stock');
   const products = route.name === 'Products';
+  const boss = useAuthStore(state => state.isBoss());
   const items = stock.filter(row => Boolean(getCaseProductConfig(row.preform_name)) === products);
   return (
     <FlatList
@@ -29,12 +32,13 @@ export default function StockScreen({ route, navigation }: any) {
           <View style={[styles.row, { backgroundColor: colors.card }]}>
             <View style={styles.line}>
               <Text style={[styles.name, { color: colors.text }]}>{product?.displayName ?? item.preform_name}</Text>
-              <Text selectable style={[styles.qty, { color: status }]}>
-                {product && qty >= 0 ? cases.toLocaleString('en-IN') + (cases === 1 ? ' case' : ' cases') :
-                  qty.toLocaleString('en-IN') + ' ' + (product ? 'bottles' : item.unit_label || 'units')}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                <AnimatedNumber style={[styles.qty, { color: status }]} value={product && qty >= 0 ? cases : qty} />
+                <Text style={{ color: status }}>{product && qty >= 0 ? 'cases' : product ? 'bottles' : item.unit_label || 'units'}</Text>
+              </View>
             </View>
             {qty <= item.low_stock_threshold && <Text style={{ color: status }}>{qty <= 0 ? 'Out of stock' : 'Low stock'}</Text>}
+            {!product && boss && <Pressable accessibilityRole="button" style={[styles.action, { borderColor: colors.borderLight }]} onPress={() => navigation.navigate('AddPurchase', { preformTypeId: item.preform_type_id, materialName: item.preform_name })}><Text style={{ color: colors.primary, fontWeight: '600' }}>Add purchase</Text><Icon name="plus" size={19} color={colors.primary} /></Pressable>}
             {product && <>
               <Text style={{ color: colors.textSecondary }}>
                 {qty.toLocaleString('en-IN')} bottles · {product.bottlesPerCase} per case{loose > 0 ? ' · ' + loose + ' loose' : ''}

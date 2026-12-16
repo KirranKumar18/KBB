@@ -1,10 +1,11 @@
+import { exportInventoryBackup } from '../services/inventoryBackup';
+import { usesSharedInventory } from '../services/sharedInventory';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
 import { getStorageInfo, hardDeleteRecordsBefore, getReportExistsForMonths } from '../database/queries/reportQueries';
@@ -30,7 +31,7 @@ export default function ManageStorageScreen() {
       const info = await getStorageInfo(db);
       setStorageInfo(info);
 
-      const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
+      const dbPath = db.databasePath;
       try {
         const fileInfo = await FileSystem.getInfoAsync(dbPath);
         if (fileInfo.exists && 'size' in fileInfo) {
@@ -54,10 +55,7 @@ export default function ManageStorageScreen() {
 
   const handleBackup = async () => {
     try {
-      const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
-      const backupPath = `${FileSystem.cacheDirectory}KB_Beverages_backup_${Date.now()}.db`;
-      await FileSystem.copyAsync({ from: dbPath, to: backupPath });
-      await Sharing.shareAsync(backupPath, { mimeType: 'application/octet-stream', dialogTitle: 'Backup Database' });
+      await exportInventoryBackup(db);
     } catch (err) {
       Alert.alert('Error', 'Failed to create backup.');
     }
@@ -144,7 +142,7 @@ export default function ManageStorageScreen() {
       )}
 
       {/* Delete by Date Range */}
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+      {!usesSharedInventory() && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
         <Text style={[styles.cardTitle, { color: colors.text }]}>Clear old records</Text>
         <Text style={[styles.cardDesc, { color: colors.textSecondary }]}>
           Permanently delete all records before a chosen date. This frees up storage. Records with generated reports are safe to delete.
@@ -175,7 +173,7 @@ export default function ManageStorageScreen() {
           <MaterialCommunityIcons name="delete-sweep" size={20} color="#FFF" />
           <Text style={styles.deleteBtnText}>Delete old records</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       {/* Backup Reminder */}
       <TouchableOpacity style={[styles.backupCard, { backgroundColor: colors.warningLight, borderColor: colors.warning + '40' }]} onPress={handleBackup}>
@@ -183,7 +181,7 @@ export default function ManageStorageScreen() {
         <View style={{ flex: 1 }}>
           <Text style={[styles.backupTitle, { color: colors.text }]}>Back up database</Text>
           <Text style={[styles.backupDesc, { color: colors.textSecondary }]}>
-            Tap to export a database backup before deleting records.
+            Export a copy of the inventory saved on this device.
           </Text>
         </View>
         <MaterialCommunityIcons name="download" size={22} color={colors.warning} />

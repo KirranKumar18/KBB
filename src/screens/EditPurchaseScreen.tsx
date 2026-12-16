@@ -1,3 +1,4 @@
+import { isFinishedBottle } from '../utils/materials';
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, KeyboardAvoidingView,
@@ -38,7 +39,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
   useEffect(() => {
     (async () => {
       const types = await getAllPreformTypes(db);
-      setPreformTypes(types);
+      setPreformTypes(types.filter(type => !isFinishedBottle(type.name)));
       const purchase = await getPurchaseById(db, purchaseId);
       if (purchase) {
         setPreformTypeId(purchase.preform_type_id);
@@ -72,7 +73,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
       triggerRefresh();
       navigation.goBack();
     } catch (err) {
-      showAlert('Error', 'Failed to update purchase.');
+      showAlert('Could not save purchase', err instanceof Error ? err.message : 'Please try again.');
     } finally {
       setSaving(false);
     }
@@ -85,7 +86,7 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
       setShowDelete(false);
       navigation.goBack();
     } catch (err) {
-      showAlert('Error', 'Failed to delete purchase.');
+      showAlert('Could not delete purchase', err instanceof Error ? err.message : 'Please try again.');
     }
   };
 

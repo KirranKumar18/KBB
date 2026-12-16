@@ -1,3 +1,4 @@
+import { usesSharedInventory } from '../services/sharedInventory';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -107,21 +108,23 @@ export default function EditSaleScreen({ navigation, route }: any) {
     try {
       const stock = await getCurrentStock(db, preformTypeId);
       const sellableStock = stock + (preformTypeId === originalTypeId ? originalQuantity : 0);
-      if (numQty > sellableStock) {
+      if (!usesSharedInventory() && numQty > sellableStock) {
         showAlert('Insufficient Stock', `Available to sell: ${formatNumber(Math.max(0, sellableStock))} bottles. Requested: ${formatNumber(numQty)} bottles.`);
         return;
       }
       await updateSale(db, saleId, preformTypeId, numQty, numRate / packSize, customer.trim(), date, writeSaleDetails(notes, billNo, vehicleNo));
       triggerRefresh();
       navigation.goBack();
-    } catch (err) { showAlert('Error', 'Failed to update sale.'); } finally { setSaving(false); }
+    } catch (err) { showAlert('Could not save sale', err instanceof Error ? err.message : 'Please try again.'); } finally { setSaving(false); }
   };
 
   const handleDelete = async () => {
-    await softDeleteSale(db, saleId);
-    triggerRefresh();
-    setShowDelete(false);
-    navigation.goBack();
+    try {
+      await softDeleteSale(db, saleId);
+      triggerRefresh();
+      setShowDelete(false);
+      navigation.goBack();
+    } catch (error) { showAlert('Could not delete sale', error instanceof Error ? error.message : 'Please try again.'); }
   };
 
   if (loading) return <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}><Text style={{ color: colors.textSecondary }}>Loading...</Text></View>;

@@ -1,3 +1,4 @@
+import { usesSharedInventory, commitInventoryMutation } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { CaseConversion } from '../../types';
 import { CASE_PRODUCTS, getCaseProductConfig } from '../../constants/cases';
@@ -35,6 +36,8 @@ export async function recordCaseConversion(
   db: SQLiteDatabase,
   input: RecordCaseConversionInput
 ): Promise<number> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'conversion_create', input)).id;
+
   const now = new Date().toISOString();
   let insertId = 0;
 
@@ -164,6 +167,8 @@ export async function deleteCaseConversion(
   db: SQLiteDatabase,
   conversionId: number
 ): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'conversion_reverse', { id: conversionId }); return; }
+
   const conv = await db.getFirstAsync<CaseConversion>(
     'SELECT * FROM case_conversions WHERE id = ? AND deleted_at IS NULL',
     [conversionId]

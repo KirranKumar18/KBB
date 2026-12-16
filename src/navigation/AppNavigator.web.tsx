@@ -1,3 +1,5 @@
+import StaffAccessScreen from '../screens/StaffAccessScreen';
+import ImportInventoryScreen from '../screens/ImportInventoryScreen';
 import { WebFrame, WebAuthFrame } from '../web/WebFrame';
 import React from 'react';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
@@ -33,7 +35,7 @@ import AccountantExportScreen from '../screens/AccountantExportScreen';
 import CollectionsScreen from '../screens/CollectionsScreen';
 
 const paths: Record<FeatureName, string> = {
-  Products: 'inventory/bottles', Materials: 'inventory/materials', SalesTrend: 'reports/sales',
+  StaffAccess: 'settings/staff', ImportInventory: 'settings/import', Products: 'inventory/bottles', Materials: 'inventory/materials', SalesTrend: 'reports/sales',
   InventoryPlanning: 'inventory/reorder', ProductionPlan: 'production/planner',
   AddCase: 'production/convert', Cases: 'production/history', StockAdjustment: 'inventory/adjust',
   AddSale: 'sales/new', SalesList: 'sales', AddPurchase: 'purchases/new', PurchaseList: 'purchases',
@@ -51,13 +53,12 @@ const features: Record<FeatureName, React.ComponentType<any>> = {
   PurchaseList: PurchaseListScreen, Reports: ReportsScreen, Collections: CollectionsScreen,
   AccountantExport: AccountantExportScreen, Settings: SettingsScreen,
   ManagePreformTypes: ManagePreformTypesScreen, ManageStorage: ManageStorageScreen,
-  OperationsLog: OperationsLogScreen,
+  OperationsLog: OperationsLogScreen, StaffAccess: StaffAccessScreen, ImportInventory: ImportInventoryScreen,
 };
 
 export default function AppNavigator() {
   const { colors, isDark } = useTheme();
-  const { isAuthenticated, restoreSession, isBoss } = useAuthStore();
-  const [restoring, setRestoring] = React.useState(true);
+  const { isAuthenticated, isBoss } = useAuthStore();
   const boss = isBoss();
   const linking = React.useMemo(() => ({
     prefixes: [],
@@ -75,11 +76,7 @@ export default function AppNavigator() {
     },
   }), [boss, isAuthenticated]);
 
-  React.useEffect(() => {
-    restoreSession().finally(() => setRestoring(false));
-  }, [restoreSession]);
-
-  const base = isDark ? DarkTheme : DefaultTheme;
+const base = isDark ? DarkTheme : DefaultTheme;
   const navTheme = {
     ...base,
     colors: {
@@ -94,14 +91,6 @@ export default function AppNavigator() {
     const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => listener.remove();
   }, []);
-
-  if (restoring) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
 
   if (!isAuthenticated) {
     return (

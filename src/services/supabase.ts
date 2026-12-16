@@ -1,10 +1,20 @@
 import { createClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
+import Storage from 'expo-sqlite/kv-store';
 
 // ─── Supabase Configuration (Project: KBB) ──────────────────────────
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+export const supabase = createClient(SUPABASE_URL || 'https://unconfigured.invalid', SUPABASE_ANON_KEY || 'unconfigured', {
+  auth: {
+    ...(Platform.OS !== 'web' ? { storage: Storage } : {}),
+    persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web',
+  },
+});
+
+export const demoEnabled = process.env.EXPO_PUBLIC_ENABLE_DEMO === 'true';
+export const sharedCacheName = `kbb-shared-${(SUPABASE_URL.split('//')[1]?.split('.')[0] || 'unconfigured').replace(/[^a-z0-9-]/gi, '')}.db`;
 
 export function isSupabaseConfigured(): boolean {
   return (
@@ -43,7 +53,7 @@ export async function signUp(nameOrEmail: string, password: string, role: UserRo
     email,
     password,
     options: {
-      data: { role, name: nameOrEmail.trim() },
+      data: { name: nameOrEmail.trim() },
     },
   });
   if (error) throw error;
@@ -75,27 +85,9 @@ export type { UserRole, AppUser };
  * This table should have: id (FK to auth.users), role TEXT, created_at TIMESTAMP
  */
 export async function fetchUserRole(userId: string): Promise<UserRole> {
-  try {
-    const { data, error } = await supabase
-      .from('user_profiles')
-      .select('role')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (!error && data?.role) {
-      return data.role as UserRole;
-    }
-  } catch (err) {
-    console.warn('user_profiles lookup error:', err);
-  }
-
-  // Fallback to checking active user session metadata
-  try {
-    const { data: userData } = await supabase.auth.getUser();
-    if (userData?.user?.user_metadata?.role) {
-      return userData.user.user_metadata.role as UserRole;
-    }
-  } catch {}
-
-  return 'manager';
+  const { data, error } = await supabase.from('user_profiles').select('role,active').eq('id', userId).maybeSingle();
+  if (error) throw new Error('Your staff profile could not be verified. Please contact the owner.');
+  if (!data || !data.active) throw new Error('Your staff access is waiting for owner approval.');
+  if (data.role !== 'boss' && data.role !== 'manager') throw new Error('This account has no inventory access.');
+  return data.role;
 }

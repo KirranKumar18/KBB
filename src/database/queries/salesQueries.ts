@@ -1,3 +1,4 @@
+import { usesSharedInventory, commitInventoryMutation } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { Sale, SaleWithType, TransactionFilter } from '../../types';
 
@@ -10,6 +11,8 @@ export async function addSale(
   date: string,
   notes: string = ''
 ): Promise<number> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'sale_create', { entries: [{ preformTypeId, quantity, rate }], customer, date, notes })).id;
+
   const now = new Date().toISOString();
   const result = await db.runAsync(
     `INSERT INTO sales (preform_type_id, quantity, rate, customer, date, notes, created_at, updated_at)
@@ -26,6 +29,8 @@ export async function addBatchSales(
   date: string,
   notes: string = ''
 ): Promise<number[]> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'sale_create', { entries, customer, date, notes })).ids;
+
   const ids: number[] = [];
   const now = new Date().toISOString();
 
@@ -62,6 +67,8 @@ export async function updateSale(
   date: string,
   notes: string
 ): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'sale_update', { id, preformTypeId, quantity, rate, customer, date, notes }); return; }
+
   const now = new Date().toISOString();
   await db.runAsync(
     `UPDATE sales SET preform_type_id = ?, quantity = ?, rate = ?, customer = ?, date = ?, notes = ?, updated_at = ?
@@ -71,6 +78,8 @@ export async function updateSale(
 }
 
 export async function softDeleteSale(db: SQLiteDatabase, id: number): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'sale_delete', { id }); return; }
+
   const now = new Date().toISOString();
   await db.runAsync(
     'UPDATE sales SET deleted_at = ?, updated_at = ? WHERE id = ?',

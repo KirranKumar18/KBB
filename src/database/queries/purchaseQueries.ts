@@ -1,3 +1,4 @@
+import { usesSharedInventory, commitInventoryMutation } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { Purchase, PurchaseWithType, TransactionFilter } from '../../types';
 
@@ -10,6 +11,8 @@ export async function addPurchase(
   date: string,
   notes: string = ''
 ): Promise<number> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'purchase_create', { entries: [{ preformTypeId, quantity, rate }], supplier, date, notes })).id;
+
   const now = new Date().toISOString();
   const result = await db.runAsync(
     `INSERT INTO purchases (preform_type_id, quantity, rate, supplier, date, notes, created_at, updated_at)
@@ -26,6 +29,8 @@ export async function addBatchPurchases(
   date: string,
   notes: string = ''
 ): Promise<number[]> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'purchase_create', { entries, supplier, date, notes })).ids;
+
   const ids: number[] = [];
   const now = new Date().toISOString();
 
@@ -50,6 +55,8 @@ export async function updatePurchase(
   date: string,
   notes: string
 ): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'purchase_update', { id, preformTypeId, quantity, rate, supplier, date, notes }); return; }
+
   const now = new Date().toISOString();
   await db.runAsync(
     `UPDATE purchases SET preform_type_id = ?, quantity = ?, rate = ?, supplier = ?, date = ?, notes = ?, updated_at = ?
@@ -59,6 +66,8 @@ export async function updatePurchase(
 }
 
 export async function softDeletePurchase(db: SQLiteDatabase, id: number): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'purchase_delete', { id }); return; }
+
   const now = new Date().toISOString();
   await db.runAsync(
     'UPDATE purchases SET deleted_at = ?, updated_at = ? WHERE id = ?',

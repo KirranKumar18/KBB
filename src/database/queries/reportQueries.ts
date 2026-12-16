@@ -1,3 +1,4 @@
+import { usesSharedInventory } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { MonthlyReport, StorageInfo } from '../../types';
 
@@ -127,6 +128,8 @@ export async function hardDeleteRecordsBefore(
   db: SQLiteDatabase,
   beforeDate: string
 ): Promise<{ purchases: number; sales: number; adjustments: number }> {
+  if (usesSharedInventory()) throw new Error('Shared inventory cannot be erased from device storage settings. Export a backup or contact the owner.');
+
   const p = await db.runAsync('DELETE FROM purchases WHERE date < ?', [beforeDate]);
   const s = await db.runAsync('DELETE FROM sales WHERE date < ?', [beforeDate]);
   const a = await db.runAsync('DELETE FROM stock_adjustments WHERE date < ?', [beforeDate]);
@@ -142,6 +145,8 @@ export async function hardDeleteRecordsBefore(
 }
 
 export async function hardDeleteAllData(db: SQLiteDatabase): Promise<void> {
+  if (usesSharedInventory()) throw new Error('Shared inventory cannot be erased from device storage settings. Export a backup or contact the owner.');
+
   await db.execAsync(`
     DELETE FROM receivable_receipts;
     DELETE FROM receivable_invoices;

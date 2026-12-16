@@ -1,3 +1,4 @@
+import { usesSharedInventory, commitInventoryMutation } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { StockAdjustment, AdjustmentWithType } from '../../types';
 
@@ -8,6 +9,8 @@ export async function addStockAdjustment(
   reason: string,
   date: string
 ): Promise<number> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'adjustment_create', { preformTypeId, quantityDelta, reason, date })).id;
+
   const now = new Date().toISOString();
   const result = await db.runAsync(
     `INSERT INTO stock_adjustments (preform_type_id, quantity_delta, reason, date, created_at)
@@ -98,5 +101,7 @@ export async function getMonthlyAdjustmentsByType(
 }
 
 export async function deleteAdjustment(db: SQLiteDatabase, id: number): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'adjustment_delete', { id }); return; }
+
   await db.runAsync('DELETE FROM stock_adjustments WHERE id = ?', [id]);
 }

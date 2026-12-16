@@ -9,7 +9,9 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { runMigrations } from './src/database/migrations';
 import { useAuthStore } from './src/store/useAuthStore';
 import { useAppStore } from './src/store/useAppStore';
-import { syncWithCloud, startRealtimeSync } from './src/services/syncService';
+import { startRealtimeSync } from './src/services/syncService';
+import { sharedCacheName } from './src/services/supabase';
+import InventoryConnection from './src/components/InventoryConnection';
 import AppNavigator from './src/navigation/AppNavigator';
 import { AppAlertProvider } from './src/components/AppAlert';
 
@@ -25,9 +27,6 @@ function AppContent() {
 
   React.useEffect(() => {
     if (isAuthenticated) {
-      // Initial sync on sign-in
-      syncWithCloud(db);
-
       // Subscribe to real-time changes
       const unsubscribe = startRealtimeSync(db);
       return () => unsubscribe();
@@ -37,18 +36,22 @@ function AppContent() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <AppNavigator />
+      <InventoryConnection><AppNavigator /></InventoryConnection>
     </>
   );
 }
 
 export default function App() {
   const [ready, error] = useFonts({ Manrope_700Bold, Manrope_800ExtraBold });
-  if (!ready && !error) return null;
+  const [authReady, setAuthReady] = React.useState(false);
+  const user = useAuthStore(state => state.user);
+  React.useEffect(() => { void useAuthStore.getState().restoreSession().finally(() => setAuthReady(true)); }, []);
+  if ((!ready && !error) || !authReady) return null;
+  const databaseName = user && !user.id.startsWith('demo-') ? sharedCacheName : 'preformtracker.db';
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <SQLiteProvider databaseName="preformtracker.db" onInit={runMigrations}>
+        <SQLiteProvider key={databaseName} databaseName={databaseName} onInit={runMigrations}>
           <AppAlertProvider>
             <AppContent />
           </AppAlertProvider>

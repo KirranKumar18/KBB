@@ -1,3 +1,4 @@
+import { usesSharedInventory } from '../services/sharedInventory';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -126,6 +127,10 @@ export default function AddCaseScreen({ navigation, route }: any) {
         );
       }
 
+      if (usesSharedInventory()) {
+        showAlert('Not enough raw materials', warningParts.join('\n'));
+        return;
+      }
       showAlert(
         'Insufficient Raw Materials',
         `Warning: You do not have enough raw materials in stock:\n\n${warningParts.join(

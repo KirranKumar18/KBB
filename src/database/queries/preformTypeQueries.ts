@@ -1,3 +1,4 @@
+import { usesSharedInventory, commitInventoryMutation } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { PreformType } from '../../types';
 
@@ -28,6 +29,8 @@ export async function addPreformType(
   conversionFactor: number = 1,
   conversionUnitLabel: string = 'units'
 ): Promise<number> {
+  if (usesSharedInventory()) return (await commitInventoryMutation(db, 'material_create', { name, unitLabel, lowStockThreshold, conversionFactor, conversionUnitLabel })).id;
+
   const maxOrder = await db.getFirstAsync<{ max_order: number | null }>(
     'SELECT MAX(sort_order) as max_order FROM preform_types'
   );
@@ -46,6 +49,8 @@ export async function updatePreformType(
   id: number,
   updates: Partial<Pick<PreformType, 'name' | 'unit_label' | 'low_stock_threshold' | 'conversion_factor' | 'conversion_unit_label' | 'active' | 'sort_order'>>
 ): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'material_update', { id, updates }); return; }
+
   const fields: string[] = [];
   const values: any[] = [];
 
@@ -67,9 +72,13 @@ export async function updatePreformType(
 }
 
 export async function deactivatePreformType(db: SQLiteDatabase, id: number): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'material_update', { id, updates: { active: 0 } }); return; }
+
   await db.runAsync('UPDATE preform_types SET active = 0 WHERE id = ?', [id]);
 }
 
 export async function reactivatePreformType(db: SQLiteDatabase, id: number): Promise<void> {
+  if (usesSharedInventory()) { await commitInventoryMutation(db, 'material_update', { id, updates: { active: 1 } }); return; }
+
   await db.runAsync('UPDATE preform_types SET active = 1 WHERE id = ?', [id]);
 }

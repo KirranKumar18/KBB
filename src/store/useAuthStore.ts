@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { AppUser, UserRole, signIn as supaSignIn, signUp as supaSignUp, signOut as supaSignOut, getSession, getCurrentUser, fetchUserRole } from '../services/supabase';
+import { AppUser, UserRole, signIn as supaSignIn, signUp as supaSignUp, signOut as supaSignOut, getSession, getCurrentUser, fetchUserRole, demoEnabled } from '../services/supabase';
 
 interface AuthState {
   user: AppUser | null;
@@ -55,8 +55,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signUp: async (nameOrEmail: string, password: string, role: UserRole = 'manager') => {
     set({ isLoading: true, error: null });
     try {
-      const { user } = await supaSignUp(nameOrEmail, password, role);
+      const { user, session } = await supaSignUp(nameOrEmail, password, role);
       if (!user) throw new Error('Registration failed. Please try again.');
+      if (!session) throw new Error('Account created. Confirm your email and ask the owner to approve your staff access.');
 
       const assignedRole = await fetchUserRole(user.id);
       const displayName =
@@ -118,6 +119,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   clearError: () => set({ error: null }),
 
   loginAsDemo: (role: UserRole) => {
+    if (!demoEnabled) return;
     const demoUser: AppUser = {
       id: role === 'boss' ? 'demo-boss-001' : 'demo-manager-002',
       email: role === 'boss' ? 'boss@preformtracker.local' : 'manager@preformtracker.local',

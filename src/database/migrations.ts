@@ -1,6 +1,6 @@
 import { type SQLiteDatabase } from 'expo-sqlite';
 
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 /**
  * Run all pending migrations on the database.
@@ -54,6 +54,14 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
     `);
   }
 
+  if (currentVersion < 7) {
+    await db.execAsync(`CREATE TABLE IF NOT EXISTS production_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, customer TEXT NOT NULL,
+      production_date TEXT NOT NULL, supply_date TEXT NOT NULL, items TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'planned',
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );`);
+  }
   await db.execAsync(`PRAGMA user_version = ${DB_VERSION};`);
 }
 

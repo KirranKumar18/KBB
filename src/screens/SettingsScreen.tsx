@@ -1,9 +1,10 @@
+import { exportInventoryBackup } from '../services/inventoryBackup';
+import { usesSharedInventory } from '../services/sharedInventory';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import { useAppAlert } from '../components/AppAlert';
 import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../store/useAppStore';
@@ -29,7 +30,7 @@ export default function SettingsScreen({ navigation }: any) {
   const loadStorageInfo = async () => {
     try {
       // Get DB file size
-      const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
+      const dbPath = db.databasePath;
       try {
         const fileInfo = await FileSystem.getInfoAsync(dbPath);
         if (fileInfo.exists && 'size' in fileInfo) {
@@ -45,13 +46,7 @@ export default function SettingsScreen({ navigation }: any) {
 
   const handleBackup = async () => {
     try {
-      const dbPath = `${FileSystem.documentDirectory}SQLite/preformtracker.db`;
-      const backupPath = `${FileSystem.cacheDirectory}KB_Beverages_backup_${Date.now()}.db`;
-      await FileSystem.copyAsync({ from: dbPath, to: backupPath });
-      await Sharing.shareAsync(backupPath, {
-        mimeType: 'application/octet-stream',
-        dialogTitle: 'Back up database',
-      });
+      await exportInventoryBackup(db);
     } catch (err) {
       showAlert('Error', 'Failed to create backup. ' + String(err));
     }
@@ -181,6 +176,10 @@ export default function SettingsScreen({ navigation }: any) {
         </>
       )}
 
+      {isBoss() && usesSharedInventory() && <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight, marginTop: 20 }]}>
+        <SettingRow icon="account-check-outline" label="Staff access" subtitle="Approve managers for shared inventory" onPress={() => navigation.navigate('StaffAccess')} />
+        <SettingRow icon="database-import-outline" label="Import device inventory" subtitle="Move existing records into an empty shared inventory" onPress={() => navigation.navigate('ImportInventory')} />
+      </View>}
       {/* Data Management (Boss only) */}
       {isBoss() && (
         <>
@@ -188,8 +187,8 @@ export default function SettingsScreen({ navigation }: any) {
           <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
             <SettingRow
               icon="cube-outline"
-              label="Preform types"
-              subtitle="Add, edit, or deactivate sizes"
+              label="Raw material list"
+              subtitle="Manage materials and stock alerts"
               onPress={() => navigation.navigate('ManagePreformTypes')}
             />
             <SettingRow
@@ -209,7 +208,7 @@ export default function SettingsScreen({ navigation }: any) {
       )}
 
       {/* Danger Zone (Boss only) */}
-      {isBoss() && (
+      {isBoss() && !usesSharedInventory() && (
         <>
           <Text style={[styles.sectionTitle, { color: colors.error }]}>Reset</Text>
           <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.error + '30' }]}>

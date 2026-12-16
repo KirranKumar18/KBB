@@ -1,3 +1,4 @@
+import { usesSharedInventory } from '../services/sharedInventory';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -57,7 +58,7 @@ export default function StockAdjustmentScreen({ navigation }: any) {
     try {
       const delta = isPositive ? qty : -qty;
       // Prevent negative stock from adjustments
-      if (!isPositive) {
+      if (!isPositive && !usesSharedInventory()) {
         const currentStock = await getCurrentStock(db, selectedTypeId);
         if (qty > currentStock) {
           const typeName = preformTypes.find(t => t.id === selectedTypeId)?.name || 'this item';
@@ -73,7 +74,7 @@ export default function StockAdjustmentScreen({ navigation }: any) {
       triggerRefresh();
       navigation.goBack();
     } catch (err) {
-      showAlert('Error', 'Failed to save adjustment.');
+      showAlert('Could not save adjustment', err instanceof Error ? err.message : 'Please try again.');
     } finally {
       setSaving(false);
     }
