@@ -1,3 +1,4 @@
+import TransactionFormLayout from '../components/TransactionFormLayout';
 import { purchaseSelection } from '../utils/materials';
 import { usesSharedInventory } from '../services/sharedInventory';
 import { addPreformType } from '../database/queries/preformTypeQueries';
@@ -244,10 +245,20 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
     >
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, Platform.OS === 'web' && { padding: 0, paddingBottom: 24 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <TransactionFormLayout bill={{
+          kind: 'purchase', date, party: supplier, notes,
+          lines: [{ name: formatVariantDbName(selectedMaterial, selectedVariety),
+            quantity: isPreform ? numPreformBulkKg : numQty,
+            unit: isPreform ? 'kg' : selectedMaterial.unit,
+            rate: isPreform ? numPreformRatePerKg : effectiveUnitRate,
+            amount: totalAmount,
+            detail: isPreform ? `${Number.isFinite(preformCount) ? preformCount.toLocaleString('en-IN') : '—'} estimated pieces · ${selectedVariety} each` : rateBasis === 'hundred' ? `${formatCurrency(numRate)} per 100 ${selectedMaterial.unit}` : undefined,
+          }], total: totalAmount,
+        }}>
         {/* 1. Item <select> Dropdown */}
         <ItemSelectModal
           selectedMaterial={selectedMaterial}
@@ -680,6 +691,7 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
           </>
         )}
 
+        {Platform.OS !== 'web' && <>
         {/* ── Calculation Breakdown Card ── */}
         <View
           style={[
@@ -705,6 +717,7 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
           </View>
         </View>
 
+        </>}
         {/* ── Transaction Details (Date, Supplier, Notes) ── */}
         <View style={styles.detailsSection}>
           <Text style={[styles.detailsTitle, { color: colors.textSecondary }]}>
@@ -778,6 +791,7 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
         </TouchableOpacity>
 
         <View style={{ height: 40 }} />
+        </TransactionFormLayout>
       </ScrollView>
     </KeyboardAvoidingView>
   );

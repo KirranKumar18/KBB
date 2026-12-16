@@ -1,3 +1,4 @@
+import TransactionFormLayout from '../components/TransactionFormLayout';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -102,7 +103,18 @@ export default function AddSaleScreen({ navigation }: any) {
   const inputStyle = [styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }];
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, Platform.OS === 'web' && { maxWidth: '100%', padding: 0, paddingBottom: 24 }]} keyboardShouldPersistTaps="handled">
+        <TransactionFormLayout bill={{
+          kind: 'sale', date, party: customer, billNo, vehicleNo,
+          lines: selectedTypes.map(type => {
+            const line = lines[type.id];
+            const config = getCaseProductConfig(type.name)!;
+            const quantity = Number(line.cases);
+            const rate = Number(line.rate);
+            return { name: config.displayName, quantity, unit: 'cases', rate, amount: quantity * rate,
+              detail: `${config.bottlesPerCase} bottles per case · ${Number.isFinite(quantity * config.bottlesPerCase) ? formatNumber(quantity * config.bottlesPerCase) : '—'} bottles` };
+          }), total,
+        }}>
         <Text style={[styles.label, { color: colors.text }]}>Bottle sizes</Text>
         <Text style={{ color: colors.textSecondary }}>Choose one or more sizes.</Text>
         {loadState === 'loading' && <Text style={{ color: colors.textSecondary }}>Loading bottle stock…</Text>}
@@ -145,7 +157,7 @@ export default function AddSaleScreen({ navigation }: any) {
             </View>
           );
         })}
-        <Text style={[styles.total, { color: colors.primary }]}>Total {formatCurrency(total)}</Text>
+        {Platform.OS !== 'web' && <Text style={[styles.total, { color: colors.primary }]}>Total {formatCurrency(total)}</Text>}
         <Pressable accessibilityRole="button" style={inputStyle} onPress={() => setShowDatePicker(true)} disabled={saving}>
           <Text style={{ color: colors.text }}>Sale date · {formatDate(date)}</Text>
         </Pressable>
@@ -164,6 +176,7 @@ export default function AddSaleScreen({ navigation }: any) {
           style={[styles.button, { backgroundColor: colors.primary, opacity: saving || loadState !== 'ready' ? 0.5 : 1 }]}>
           <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Save sale'}</Text>
         </Pressable>
+        </TransactionFormLayout>
       </ScrollView>
     </KeyboardAvoidingView>
   );

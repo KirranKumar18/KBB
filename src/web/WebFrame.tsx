@@ -87,7 +87,7 @@ export function WebFrame({ children, navigation, route, title }: any) {
             <span>Workspace</span><span className="kb-slash">/</span><strong>{title}</strong></div>
           <button className="kb-icon" onClick={toggleTheme} aria-label={isDark ? 'Use light theme' : 'Use dark theme'}><Icon name={isDark ? 'white-balance-sunny' : 'weather-night'} size={20} /></button>
         </header>
-        <main id="kb-content" tabIndex={-1} className={'kb-content' + (forms.has(route.name) ? ' kb-form-page' : '')}>
+        <main id="kb-content" tabIndex={-1} className={'kb-content' + (forms.has(route.name) ? ' kb-form-page' : '') + (['AddPurchase', 'AddSale'].includes(route.name) ? ' kb-transaction-page' : '')}>
           {route.name !== 'Dashboard' && <div className="kb-page-heading"><div>
             {route.name !== 'Features' && <button className="kb-text-button kb-back" onClick={() => navigation.reset({ index: 1, routes: [{ name: 'Dashboard' }, { name: 'Features' }] })}><Icon name="arrow-left" size={17} />All features</button>}
             <h1>{title}</h1></div></div>}
