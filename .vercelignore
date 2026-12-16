@@ -1,0 +1,13 @@
+node_modules/
+.git/
+.agents/
+.claude/
+.codex/
+.expo/
+.playwright-mcp/
+android/
+ios/
+dist/
+.env*
+*.apk
+*.aab
