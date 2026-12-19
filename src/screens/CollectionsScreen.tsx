@@ -98,12 +98,13 @@ export default function CollectionsScreen({ route, navigation }: any) {
 
   return (
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {mode === null && <View style={card}>
+      {mode === null && <View style={[card, { backgroundColor: colors.accentLight, borderColor: colors.accentLight }]}>
         {invoices && <View style={styles.metrics}>
           <View style={styles.metric}><Text style={detail}>Outstanding</Text><Text style={[styles.metricAmount, { color: colors.text }]}>{money(outstanding)}</Text></View>
           <View style={styles.metric}><Text style={detail}>Overdue</Text><Text style={[styles.metricAmount, { color: overdue > 0 ? colors.error : colors.text }]}>{money(overdue)}</Text></View>
         </View>}
-        <Text style={detail}>Invoices and receipts are stored on this device.</Text>
+
+        <Text style={detail}>Collections are saved on this device.</Text>
         {invoices && action('Track an invoice', () => navigation.navigate('NewInvoice'))}
       </View>}
 
@@ -127,7 +128,7 @@ export default function CollectionsScreen({ route, navigation }: any) {
 
       {invoices === undefined && <ActivityIndicator accessibilityLabel="Loading invoices" color={colors.primary} />}
       {invoices === null && <Text style={{ color: colors.error }}>Invoices could not be loaded. Reopen Collections to retry.</Text>}
-      {mode === null && invoices?.length === 0 && <Text style={detail}>No invoices tracked yet.</Text>}
+      {mode === null && invoices?.length === 0 && <Text style={detail}>No invoices yet. Track an invoice to record its payments.</Text>}
       {invoices?.filter(row => mode === null || mode === row.id).map(row => (
         <View key={row.id} style={card}>
           <View style={styles.row}>

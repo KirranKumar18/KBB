@@ -1,3 +1,4 @@
+import { saleTotal } from '../utils/saleCharges';
 import { usesSharedInventory } from '../services/sharedInventory';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
@@ -33,6 +34,8 @@ export default function EditSaleScreen({ navigation, route }: any) {
   const [notes, setNotes] = useState('');
   const [billNo, setBillNo] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
+  const [gstPercent, setGstPercent] = useState('0');
+  const [transportCost, setTransportCost] = useState('0');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -54,13 +57,15 @@ export default function EditSaleScreen({ navigation, route }: any) {
         setPreformTypeId(sale.preform_type_id);
         const packSize = getCaseProductConfig(sale.preform_name)?.bottlesPerCase ?? 1;
         setQuantity(String(sale.quantity / packSize));
-        setRate(String(sale.rate * packSize));
+        setRate(String(readSaleDetails(sale.notes).charges ? readSaleDetails(sale.notes).charges!.subtotal / sale.quantity * packSize : sale.rate * packSize));
         setCustomer(sale.customer);
         setDate(sale.date);
         const details = readSaleDetails(sale.notes);
         setNotes(details.notes);
         setBillNo(details.billNo);
         setVehicleNo(details.vehicleNo);
+        setGstPercent(String(details.charges?.gstPercent ?? 0));
+        setTransportCost(String(details.charges?.transportCost ?? 0));
         setOriginalQuantity(sale.quantity);
         setOriginalTypeId(sale.preform_type_id);
       }
@@ -93,7 +98,8 @@ export default function EditSaleScreen({ navigation, route }: any) {
   const bottleQuantity = Number(quantity) * packSize;
   const numQty = Math.round(bottleQuantity);
   const numRate = Number(rate);
-  const total = (Number(quantity) || 0) * (numRate || 0);
+  const charges = saleTotal((Number(quantity) || 0) * (numRate || 0), Number(gstPercent) || 0, Number(transportCost) || 0);
+  const total = charges.total;
 
   const handleSave = async () => {
     if (!preformTypeId || !Number.isSafeInteger(numQty) || numQty <= 0 || Math.abs(bottleQuantity - numQty) > 0.000001) {
@@ -104,6 +110,7 @@ export default function EditSaleScreen({ navigation, route }: any) {
       showAlert('Invalid Rate', 'Enter a positive price per case.');
       return;
     }
+    if (!gstPercent.trim() || !Number.isFinite(Number(gstPercent)) || Number(gstPercent) < 0 || Number(gstPercent) > 100 || !transportCost.trim() || !/^\d+(\.\d{1,2})?$/.test(transportCost.trim())) { showAlert('Invalid charges', 'Enter GST from 0 to 100 and transport cost, including 0 if no charge.'); return; }
     setSaving(true);
     try {
       const stock = await getCurrentStock(db, preformTypeId);
@@ -112,7 +119,7 @@ export default function EditSaleScreen({ navigation, route }: any) {
         showAlert('Insufficient Stock', `Available to sell: ${formatNumber(Math.max(0, sellableStock))} bottles. Requested: ${formatNumber(numQty)} bottles.`);
         return;
       }
-      await updateSale(db, saleId, preformTypeId, numQty, numRate / packSize, customer.trim(), date, writeSaleDetails(notes, billNo, vehicleNo));
+      await updateSale(db, saleId, preformTypeId, numQty, total / numQty, customer.trim(), date, writeSaleDetails(notes, billNo, vehicleNo, charges));
       triggerRefresh();
       navigation.goBack();
     } catch (err) { showAlert('Could not save sale', err instanceof Error ? err.message : 'Please try again.'); } finally { setSaving(false); }
@@ -186,6 +193,8 @@ export default function EditSaleScreen({ navigation, route }: any) {
           </View>
         ))}
 
+        {([['GST (%)', gstPercent, setGstPercent], ['Transport cost (₹) · required', transportCost, setTransportCost]] as const).map(([label, value, onChangeText]) => <View key={label} style={styles.fieldGroup}><Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text><TextInput accessibilityLabel={label} style={[styles.input, { color: colors.text, borderColor: colors.border }]} value={value} onChangeText={onChangeText} keyboardType="decimal-pad" /></View>)}
+        <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>Bottles {formatCurrency(charges.subtotal)} + GST {formatCurrency(charges.gstAmount)} + transport {formatCurrency(charges.transportCost)}</Text>
         <View style={[styles.totalRow, { backgroundColor: colors.primaryLight + '15' }]}>
           <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>Total</Text>
           <Text style={[styles.totalValue, { color: colors.primary }]}>{formatCurrency(total)}</Text>

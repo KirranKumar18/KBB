@@ -38,7 +38,7 @@ export function planProduction(
       continue;
     }
     if (!byName.has(product.bottleName.toLowerCase())) missing.add(product.displayName);
-    for (const name of [product.preformDbName, product.capDbName]) {
+    for (const name of [product.bottleName]) {
       const item = byName.get(name.toLowerCase());
       if (!item) {
         missing.add(name);

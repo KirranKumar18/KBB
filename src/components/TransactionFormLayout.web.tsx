@@ -33,6 +33,7 @@ export default function TransactionFormLayout({ children, bill }: TransactionFor
               {!!line.detail && <small>{line.detail}</small>}
             </div>)}
           </div>
+          {bill.charges && <dl className="kb-bill-details"><div><dt>Bottle subtotal</dt><dd>{money(bill.charges.subtotal)}</dd></div><div><dt>GST ({bill.charges.gstPercent}%)</dt><dd>{money(bill.charges.gstAmount)}</dd></div><div><dt>Transport</dt><dd>{money(bill.charges.transportCost)}</dd></div></dl>}
           <div className="kb-bill-total"><span>Total</span><strong aria-live="polite" aria-atomic="true">{money(bill.total)}</strong></div>
           {!!bill.notes?.trim() && <div className="kb-bill-note"><span>Notes</span><p>{bill.notes.trim()}</p></div>}
           <footer className="kb-bill-footer">Preview updates as you fill in the form.</footer>

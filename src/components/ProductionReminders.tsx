@@ -1,6 +1,5 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useTheme } from '../theme';
 import { useProductionPlans } from '../screens/useProductionPlans';
 import { CASE_PRODUCTS } from '../constants/cases';
@@ -12,7 +11,7 @@ export function planDescription(plan: ProductionPlan) {
     .map(product => `${plan.items[product.key].toLocaleString('en-IN')} cases · ${product.volumeLabel}`).join(', ');
 }
 
-export default function ProductionReminders({ navigation, lowStock = 0 }: { navigation: any; lowStock?: number }) {
+export default function ProductionReminders({ navigation }: { navigation: any }) {
   const { colors } = useTheme();
   const { plans, state, refresh } = useProductionPlans();
   const today = getToday();
@@ -20,11 +19,7 @@ export default function ProductionReminders({ navigation, lowStock = 0 }: { navi
   return <View style={{ gap: 16 }}>
     {state === 'loading' && <ActivityIndicator accessibilityLabel="Loading reminders" color={colors.primary} />}
     {state === 'error' && <View style={{ gap: 8 }}><Text style={{ color: colors.error }}>Reminders couldn’t be loaded.</Text><Pressable accessibilityRole="button" onPress={refresh} style={{ paddingVertical: 12 }}><Text style={{ color: colors.primary }}>Try again</Text></Pressable></View>}
-    {state === 'ready' && !pending.length && <View style={{ gap: 8, paddingVertical: 16 }}>
-      <Icon name="calendar-check-outline" size={28} color={colors.textSecondary} />
-      <Text style={{ color: colors.text, fontWeight: '600', fontSize: 16 }}>No production reminders</Text>
-      <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>Save a production plan with a customer and supply date to see it here.</Text>
-    </View>}
+    {!!pending.length && <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 18, fontWeight: '700', marginTop: 10 }}>Upcoming deliveries</Text>}
     {pending.slice(0, 3).map(plan => {
       const overdue = plan.supply_date < today;
       const dueToday = plan.supply_date === today;
@@ -39,13 +34,5 @@ export default function ProductionReminders({ navigation, lowStock = 0 }: { navi
         <Text style={{ color: colors.textSecondary }}>Supply {formatDate(plan.supply_date)}</Text>
       </Pressable>;
     })}
-    {lowStock > 0 && <Pressable accessibilityRole="button" onPress={() => navigation.navigate('InventoryPlanning')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }}>
-      <Icon name="alert-circle-outline" size={22} color={colors.warning} />
-      <Text style={{ flex: 1, color: colors.text, lineHeight: 22 }}>{lowStock} {lowStock === 1 ? 'item needs' : 'items need'} a stock check</Text>
-      <Icon name="chevron-right" size={20} color={colors.textSecondary} />
-    </Pressable>}
-    <Pressable accessibilityRole="button" onPress={() => navigation.navigate('ProductionPlan')} style={{ minHeight: 44, justifyContent: 'center' }}>
-      <Text style={{ color: colors.primary, fontWeight: '600' }}>{pending.length ? 'View production plans' : 'Plan production'}</Text>
-    </Pressable>
   </View>;
 }

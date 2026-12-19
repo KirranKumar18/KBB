@@ -66,14 +66,15 @@ export default function PurchaseListScreen({ navigation }: any) {
   };
 
   const renderItem = ({ item }: { item: PurchaseWithType }) => {
-    const pack = 1;
+    const capPack = item.preform_name.toLowerCase() === 'cap' ? Number(item.notes.match(/Cap boxes: [\d.]+ @ (5000|5500) pieces\/box/)?.[1]) : 0;
+    const pack = capPack || 1;
     const qty = (item.quantity / (pack ?? 1)).toLocaleString('en-IN', { maximumFractionDigits: 3 });
     return (
       <RecordRow
         title={item.preform_name}
         detail={[item.supplier, formatDate(item.date)].filter(Boolean).join(' · ')}
         value={formatCurrency(item.total)}
-        caption={'Qty ' + qty}
+        caption={capPack ? qty + ' boxes · ' + item.quantity.toLocaleString('en-IN') + ' pieces' : 'Qty ' + qty}
         onPress={() => navigation.navigate('EditPurchase', { purchaseId: item.id })}
         onDelete={() => setDeleteId(item.id)}
       />

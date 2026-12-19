@@ -12,7 +12,6 @@ import { useAuthStore } from '../store/useAuthStore';
 import { availableGroups, type FeatureName } from './features';
 import FeaturesScreen from '../screens/FeaturesScreen';
 import StockScreen from '../screens/StockScreen';
-import SalesTrendScreen from '../screens/SalesTrendScreen';
 // Screens
 import LoginScreen from '../screens/LoginScreen';
 import DashboardScreen from '../screens/DashboardScreen';
@@ -25,33 +24,30 @@ import EditSaleScreen from '../screens/EditSaleScreen';
 import StockAdjustmentScreen from '../screens/StockAdjustmentScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
-import CasesScreen from '../screens/CasesScreen';
-import AddCaseScreen from '../screens/AddCaseScreen';
 import ManagePreformTypesScreen from '../screens/ManagePreformTypesScreen';
 import ManageStorageScreen from '../screens/ManageStorageScreen';
 import OperationsLogScreen from '../screens/OperationsLogScreen';
 import InventoryPlanningScreen from '../screens/InventoryPlanningScreen';
-import AccountantExportScreen from '../screens/AccountantExportScreen';
 import CollectionsScreen from '../screens/CollectionsScreen';
 
 const paths: Record<FeatureName, string> = {
-  StaffAccess: 'settings/staff', ImportInventory: 'settings/import', Products: 'inventory/bottles', Materials: 'inventory/materials', SalesTrend: 'reports/sales',
+  StaffAccess: 'settings/staff', ImportInventory: 'settings/import', Materials: 'inventory/materials',
   InventoryPlanning: 'inventory/reorder', ProductionPlan: 'production/planner',
-  AddCase: 'production/convert', Cases: 'production/history', StockAdjustment: 'inventory/adjust',
+  StockAdjustment: 'inventory/adjust',
   AddSale: 'sales/new', SalesList: 'sales', AddPurchase: 'purchases/new', PurchaseList: 'purchases',
-  Reports: 'reports', Collections: 'collections', AccountantExport: 'reports/accountant',
+  Reports: 'reports', Collections: 'collections',
   Settings: 'settings', ManagePreformTypes: 'settings/items', ManageStorage: 'settings/storage',
   OperationsLog: 'activity',
 };
 
 const Stack = createNativeStackNavigator();
 const features: Record<FeatureName, React.ComponentType<any>> = {
-  Products: StockScreen, Materials: StockScreen, SalesTrend: SalesTrendScreen,
+  Materials: StockScreen,
   InventoryPlanning: InventoryPlanningScreen, ProductionPlan: InventoryPlanningScreen,
-  AddCase: AddCaseScreen, Cases: CasesScreen, StockAdjustment: StockAdjustmentScreen,
+  StockAdjustment: StockAdjustmentScreen,
   AddSale: AddSaleScreen, SalesList: SalesListScreen, AddPurchase: AddPurchaseScreen,
   PurchaseList: PurchaseListScreen, Reports: ReportsScreen, Collections: CollectionsScreen,
-  AccountantExport: AccountantExportScreen, Settings: SettingsScreen,
+  Settings: SettingsScreen,
   ManagePreformTypes: ManagePreformTypesScreen, ManageStorage: ManageStorageScreen,
   OperationsLog: OperationsLogScreen, StaffAccess: StaffAccessScreen, ImportInventory: ImportInventoryScreen,
 };
@@ -64,7 +60,7 @@ export default function AppNavigator() {
     prefixes: [],
     config: {
       screens: isAuthenticated ? {
-        Dashboard: '', Features: 'features',
+        Dashboard: '', Features: 'features', NewPlan: 'production/planner/new',
         ...Object.fromEntries(availableGroups(boss).flatMap(group => group.items).map(item => [item.name, paths[item.name]])),
         EditSale: { path: 'sales/:saleId/edit', parse: { saleId: Number } },
         ...(boss ? {
@@ -109,8 +105,8 @@ const base = isDark ? DarkTheme : DefaultTheme;
         screenLayout={({ children, navigation, route, options }) => (<WebFrame navigation={navigation} route={route} title={options.title ?? route.name}>{children}</WebFrame>)}
         screenOptions={{ headerShown: false, animation: 'none' }}
       >
-        <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Overview' }} />
-        <Stack.Screen name="Features" component={FeaturesScreen} options={{ title: 'All features' }} />
+        <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Home' }} />
+        <Stack.Screen name="Features" component={FeaturesScreen} options={{ title: 'More' }} />
         {availableGroups(isBoss()).flatMap(group => group.items).map(item => (
           <Stack.Screen key={item.name} name={item.name} component={features[item.name]}
             options={{ title: item.title }} />
@@ -119,6 +115,7 @@ const base = isDark ? DarkTheme : DefaultTheme;
           <Stack.Screen name="NewInvoice" component={CollectionsScreen} options={{ title: 'Track invoice' }} />
           <Stack.Screen name="Receipt" component={CollectionsScreen} options={{ title: 'Record receipt' }} />
         </>}
+        <Stack.Screen name="NewPlan" component={InventoryPlanningScreen} options={{ title: 'New plan' }} />
         <Stack.Screen name="EditSale" component={EditSaleScreen} options={{ title: 'Edit sale' }} />
         {isBoss() && <Stack.Screen name="EditPurchase" component={EditPurchaseScreen} options={{ title: 'Edit purchase' }} />}
       </Stack.Navigator>

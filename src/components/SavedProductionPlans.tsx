@@ -16,7 +16,7 @@ export default function SavedProductionPlans({ selectedId }: { selectedId?: numb
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const pending = plans.filter(plan => plan.status === 'planned');
-  const rows = expanded ? plans : pending.filter(plan => plan.id === selectedId).concat(pending.filter(plan => plan.id !== selectedId)).slice(0, 3);
+  const rows = expanded ? plans : pending.filter(plan => plan.id === selectedId).concat(pending.filter(plan => plan.id !== selectedId));
   const close = async (id: number, status: 'completed' | 'cancelled') => {
     if (busy !== null) return;
     setBusy(id);
@@ -25,10 +25,10 @@ export default function SavedProductionPlans({ selectedId }: { selectedId?: numb
     finally { setBusy(null); }
   };
   return <View style={{ gap: 14, marginBottom: 20 }}>
-    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>Saved plans</Text>
+    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 20, fontWeight: '700' }}>{expanded ? 'Plan history' : 'Upcoming plans'}</Text>
     {state === 'loading' && <ActivityIndicator color={colors.primary} />}
     {state === 'error' && <Pressable accessibilityRole="button" onPress={refresh} style={{ paddingVertical: 12 }}><Text style={{ color: colors.error }}>Couldn’t load plans. Tap to retry.</Text></Pressable>}
-    {state === 'ready' && !pending.length && !expanded && <Text style={{ color: colors.textSecondary }}>No pending plans. Save a plan below to add a dashboard reminder.</Text>}
+    {state === 'ready' && !pending.length && !expanded && <Text style={{ color: colors.textSecondary }}>No deliveries planned. Choose New plan to schedule one.</Text>}
     {rows.map(plan => <View key={plan.id} style={{ padding: 16, borderRadius: 12, gap: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: plan.id === selectedId ? colors.primary : colors.borderLight }}>
       <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{plan.customer}</Text>
       <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>{planDescription(plan)}</Text>
@@ -40,6 +40,6 @@ export default function SavedProductionPlans({ selectedId }: { selectedId?: numb
         <Pressable accessibilityRole="button" disabled={busy !== null} onPress={() => { void close(plan.id, 'cancelled'); }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.textSecondary }}>Cancel plan</Text></Pressable>
       </View> : <Text style={{ color: colors.textSecondary }}>{plan.status === 'completed' ? 'Supplied' : 'Cancelled'}</Text>}
     </View>)}
-    {plans.length > 0 && <Pressable accessibilityRole="button" onPress={() => setExpanded(value => !value)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.primary }}>{expanded ? 'Show upcoming only' : `View all plans (${plans.length})`}</Text></Pressable>}
+    {plans.some(plan => plan.status !== 'planned') && <Pressable accessibilityRole="button" onPress={() => setExpanded(value => !value)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.primary }}>{expanded ? 'Show upcoming only' : `View all plans (${plans.length})`}</Text></Pressable>}
   </View>;
 }

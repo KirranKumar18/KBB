@@ -24,7 +24,7 @@ export async function addSale(
 
 export async function addBatchSales(
   db: SQLiteDatabase,
-  entries: { preformTypeId: number; quantity: number; rate: number }[],
+  entries: { preformTypeId: number; quantity: number; rate: number; notes?: string }[],
   customer: string,
   date: string,
   notes: string = ''
@@ -46,7 +46,7 @@ export async function addBatchSales(
            COALESCE((SELECT SUM(quantity) FROM purchases WHERE preform_type_id = ?1 AND deleted_at IS NULL), 0)
            - COALESCE((SELECT SUM(quantity) FROM sales WHERE preform_type_id = ?1 AND deleted_at IS NULL), 0)
            + COALESCE((SELECT SUM(quantity_delta) FROM stock_adjustments WHERE preform_type_id = ?1), 0)`,
-        [entry.preformTypeId, entry.quantity, entry.rate, customer, date, notes, now]
+        [entry.preformTypeId, entry.quantity, entry.rate, customer, date, entry.notes ?? notes, now]
       );
       if (result.changes !== 1) {
         throw new Error('Insufficient bottle stock for this sale. Check each size’s available stock and reduce its case quantity.');

@@ -1,3 +1,5 @@
+import CapProducerChoice from '../components/CapProducerChoice';
+import { CAP_SUPPLIERS } from '../constants/capSuppliers';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import {
@@ -7,7 +9,7 @@ import {
 import { ItemSelectModal } from '../components';
 import { useAppAlert } from '../components/AppAlert';
 import DateFieldPicker from '../components/DateFieldPicker';
-import { MobileBill, MobileChoice, MobileDateButton, MobileField, MobileForm, MobileSection } from '../components/mobile-form';
+import { MobileBill, OptionalDetails, MobileChoice, MobileDateButton, MobileField, MobileForm, MobileSection } from '../components/mobile-form';
 import {
   RAW_MATERIALS,
   RawMaterialDefinition,
@@ -67,6 +69,11 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
     })();
   }, [db]);
 
+  const [capProducer, setCapProducer] = useState(0);
+  const isCap = selectedMaterial.id === 'cap';
+  const capSupplier = CAP_SUPPLIERS[capProducer];
+  const displayUnit = isCap ? 'boxes' : selectedMaterial.unit;
+  const priceUnit = isCap ? 'box' : selectedMaterial.unit;
   const isPreform = selectedMaterial.id === 'preform';
   const preformVarietyWeight = isPreform ? getVarietyWeightInGrams(selectedVariety) : 0;
   const numPreformBulkKg = Number(preformBulkKg);
@@ -81,12 +88,12 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
   // General raw materials calculations
   const numQty = Number(quantity) || 0;
   const numRate = Number(rate) || 0;
-  const effectiveUnitRate = rateBasis === 'hundred' ? numRate / 100 : numRate;
+  const effectiveUnitRate = isCap ? numRate : rateBasis === 'hundred' ? numRate / 100 : numRate;
   const generalTotalAmount = numQty * effectiveUnitRate;
 
   // Effective values for current transaction
-  const effectiveQuantity = isPreform ? preformCount : numQty;
-  const effectiveRate = isPreform ? preformPerPieceRate : effectiveUnitRate;
+  const effectiveQuantity = isPreform ? preformCount : isCap ? numQty * capSupplier.piecesPerBox : numQty;
+  const effectiveRate = isPreform ? preformPerPieceRate : isCap ? numRate / capSupplier.piecesPerBox : effectiveUnitRate;
   const totalAmount = isPreform ? preformTotal : generalTotalAmount;
 
   const changePreformPricingMode = (mode: 'rate' | 'total') => {
@@ -108,6 +115,8 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
       setPreformRatePerKg('');
       setPreformTotalAmount('');
       setPreformRateInputMode('rate');
+    } else if (material.id === 'cap') {
+      setQuantity(''); setRate(''); setRateBasis('unit');
     } else if (material.unit === 'Nos') {
       setQuantity('');
       setRateBasis('hundred');
@@ -138,6 +147,7 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
   }, [db, route.params?.preformTypeId, route.params?.materialName]);
 
   const handleSave = async () => {
+    if (isCap && (!Number.isSafeInteger(numQty) || !Number.isSafeInteger(numQty * capSupplier.piecesPerBox) || numQty <= 0)) { showAlert('Invalid boxes', 'Enter a positive whole number of cap boxes.'); return; }
     if (isPreform) {
       if (!Number.isFinite(numPreformBulkKg) || numPreformBulkKg <= 0) {
         showAlert('Validation Error', 'Please enter a valid bulk preform weight in Kg (e.g. 1000 kg).');
@@ -203,9 +213,9 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
             rate: effectiveRate,
           },
         ],
-        supplier.trim(),
+        isCap ? capSupplier.name : supplier.trim(),
         date,
-        saveNotes
+        isCap ? [saveNotes, `Cap boxes: ${numQty} @ ${capSupplier.piecesPerBox} pieces/box`].filter(Boolean).join('\n') : saveNotes
       );
 
       triggerRefresh();
@@ -223,25 +233,29 @@ export default function AddPurchaseScreen({ navigation, route }: any) {
       <ItemSelectModal selectedMaterial={selectedMaterial} onSelectMaterial={handleSelectMaterial} label="Material" />
       {selectedMaterial.hasMultipleVarieties && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{selectedMaterial.varieties.map(variety => <MobileChoice key={variety} label={variety} selected={selectedVariety === variety} onPress={() => setSelectedVariety(variety)} disabled={saving} />)}</View>}
     </MobileSection>
+    {isCap && <CapProducerChoice selected={capProducer} onSelect={setCapProducer} />}
     <MobileSection title={isPreform ? 'Weight and price' : 'Quantity and price'} hint={isPreform ? 'Enter the weight bought. Pieces are calculated for you.' : undefined}>
       {isPreform ? <>
         <MobileField label="Weight" suffix="kg" value={preformBulkKg} onChangeText={setPreformBulkKg} placeholder="0" keyboardType="decimal-pad" editable={!saving} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><MobileChoice label="Price per kg" selected={preformRateInputMode === 'rate'} onPress={() => changePreformPricingMode('rate')} /><MobileChoice label="Bill total" selected={preformRateInputMode === 'total'} onPress={() => changePreformPricingMode('total')} /></View>
         <MobileField label={preformRateInputMode === 'rate' ? 'Price per kg (₹)' : 'Bill total (₹)'} value={preformRateInputMode === 'rate' ? preformRatePerKg : preformTotalAmount} onChangeText={preformRateInputMode === 'rate' ? setPreformRatePerKg : setPreformTotalAmount} placeholder="0.00" keyboardType="decimal-pad" editable={!saving} />
-        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{preformCount.toLocaleString('en-IN')} estimated pieces</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{preformCount.toLocaleString('en-IN')} preforms − {Math.ceil(preformCount / 100).toLocaleString('en-IN')} wastage (1%) = {Math.floor(preformCount * 99 / 100).toLocaleString('en-IN')} finished bottles</Text>
       </> : <>
-        <MobileField label="Quantity" suffix={selectedMaterial.unit} value={quantity} onChangeText={setQuantity} placeholder="0" keyboardType="decimal-pad" editable={!saving} />
-        {selectedMaterial.unit === 'Nos' && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><MobileChoice label="Per 100" selected={rateBasis === 'hundred'} onPress={() => setRateBasis('hundred')} /><MobileChoice label="Per piece" selected={rateBasis === 'unit'} onPress={() => setRateBasis('unit')} /></View>}
-        <MobileField label={`Price per ${rateBasis === 'hundred' ? '100 ' : ''}${selectedMaterial.unit} (₹)`} value={rate} onChangeText={setRate} placeholder="0.00" keyboardType="decimal-pad" editable={!saving} />
+        <MobileField label="Quantity" suffix={displayUnit} value={quantity} onChangeText={setQuantity} placeholder="0" keyboardType="decimal-pad" editable={!saving} />
+        {!isCap && selectedMaterial.unit === 'Nos' && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><MobileChoice label="Per 100" selected={rateBasis === 'hundred'} onPress={() => setRateBasis('hundred')} /><MobileChoice label="Per piece" selected={rateBasis === 'unit'} onPress={() => setRateBasis('unit')} /></View>}
+        <MobileField label={`Price per ${!isCap && rateBasis === 'hundred' ? '100 ' : ''}${priceUnit} (₹)`} value={rate} onChangeText={setRate} placeholder="0.00" keyboardType="decimal-pad" editable={!saving} />
       </>}
+    {isCap && <Text style={{ color: colors.textSecondary }}>{numQty.toLocaleString('en-IN')} boxes × {capSupplier.piecesPerBox.toLocaleString('en-IN')} = {effectiveQuantity.toLocaleString('en-IN')} cap pieces</Text>}
     </MobileSection>
     <MobileSection title="Purchase details">
       <MobileDateButton label="Purchase date" value={date} onPress={() => setShowDatePicker(true)} />
       {showDatePicker && <DateFieldPicker value={date} onChange={setDate} onClose={() => setShowDatePicker(false)} />}
-      <MobileField label="Supplier (optional)" value={supplier} onChangeText={setSupplier} placeholder="Supplier name" autoCapitalize="words" editable={!saving} />
+      <OptionalDetails title={isCap ? 'Purchase notes' : 'Supplier and notes'}>
+      {!isCap && <MobileField label="Supplier (optional)" value={isCap ? capSupplier.name : supplier} onChangeText={setSupplier} placeholder="Supplier name" autoCapitalize="words" editable={!saving} />}
       <MobileField label="Notes (optional)" value={notes} onChangeText={setNotes} placeholder="Invoice number or other details" editable={!saving} multiline />
+      </OptionalDetails>
     </MobileSection>
-    <MobileBill bill={{ kind: 'purchase', date, party: supplier, notes, total: totalAmount,
-      lines: [{ name: formatVariantDbName(selectedMaterial, selectedVariety), quantity: isPreform ? numPreformBulkKg : numQty, unit: isPreform ? 'kg' : selectedMaterial.unit, rate: isPreform ? numPreformRatePerKg : effectiveUnitRate, amount: totalAmount, detail: isPreform ? `${preformCount.toLocaleString('en-IN')} pieces · ${selectedVariety} each` : undefined }] }} />
+    <MobileBill bill={{ kind: 'purchase', date, party: isCap ? capSupplier.name : supplier, notes, total: totalAmount,
+      lines: [{ name: formatVariantDbName(selectedMaterial, selectedVariety), quantity: isPreform ? numPreformBulkKg : numQty, unit: isPreform ? 'kg' : displayUnit, rate: isPreform ? numPreformRatePerKg : effectiveUnitRate, amount: totalAmount, detail: isPreform ? `${preformCount.toLocaleString('en-IN')} pieces · ${selectedVariety} each` : undefined }] }} />
   </MobileForm>;
 }

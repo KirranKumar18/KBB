@@ -1,3 +1,5 @@
+import CapProducerChoice from '../components/CapProducerChoice';
+import { CAP_SUPPLIERS } from '../constants/capSuppliers';
 import { isFinishedBottle } from '../utils/materials';
 import React, { useState, useEffect } from 'react';
 import {
@@ -31,6 +33,8 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
   const [supplier, setSupplier] = useState('');
   const [date, setDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [capProducer, setCapProducer] = useState(0);
+  const [capBoxes, setCapBoxes] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -43,8 +47,12 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
       const purchase = await getPurchaseById(db, purchaseId);
       if (purchase) {
         setPreformTypeId(purchase.preform_type_id);
-        setQuantity(String(purchase.quantity));
-        setRate(String(purchase.rate));
+        const capMatch = purchase.notes.match(/Cap boxes: [\d.]+ @ (5000|5500) pieces\/box/);
+        const pack = capMatch ? Number(capMatch[1]) : 1;
+        setCapBoxes(!!capMatch);
+        setCapProducer(pack === 5500 ? 1 : 0);
+        setQuantity(String(purchase.quantity / pack));
+        setRate(String(purchase.rate * pack));
         setSupplier(purchase.supplier);
         setDate(purchase.date);
         setNotes(purchase.notes);
@@ -56,6 +64,8 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
   const numQty = Number(quantity);
   const numRate = Number(rate);
   const total = numQty * numRate;
+  const capSupplier = CAP_SUPPLIERS[capProducer];
+  const capPack = capBoxes ? capSupplier.piecesPerBox : 1;
 
   const selectedType = preformTypes.find((t) => t.id === preformTypeId);
   const isPreform = selectedType?.name.toLowerCase().startsWith('preform');
@@ -67,9 +77,10 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
       showAlert('Invalid Purchase', 'Select an item and enter a positive quantity and rate.');
       return;
     }
+    if (capBoxes && !Number.isSafeInteger(numQty)) { showAlert('Invalid boxes', 'Enter a whole number of boxes.'); return; }
     setSaving(true);
     try {
-      await updatePurchase(db, purchaseId, preformTypeId, numQty, numRate, supplier.trim(), date, notes.trim());
+      await updatePurchase(db, purchaseId, preformTypeId, numQty * capPack, numRate / capPack, capBoxes ? capSupplier.name : supplier.trim(), date, capBoxes ? notes.replace(/Cap boxes: [\d.]+ @ (5000|5500) pieces\/box/, `Cap boxes: ${numQty} @ ${capPack} pieces/box`) : notes.trim());
       triggerRefresh();
       navigation.goBack();
     } catch (err) {
@@ -138,16 +149,17 @@ export default function EditPurchaseScreen({ navigation, route }: any) {
           </View>
         )}
 
+        {capBoxes && <CapProducerChoice selected={capProducer} onSelect={setCapProducer} />}
         <View style={styles.rowInputs}>
           <View style={styles.halfField}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-              {isPreform ? 'Quantity (Pieces)' : 'Quantity'}
+              {capBoxes ? 'Quantity (boxes)' : isPreform ? 'Quantity (Pieces)' : 'Quantity'}
             </Text>
             <TextInput style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text }]} value={quantity} onChangeText={setQuantity} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textTertiary} />
           </View>
           <View style={styles.halfField}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-              {isPreform ? 'Final Rate (₹/pc)' : 'Rate (₹/unit)'}
+              {capBoxes ? 'Price per box (₹)' : isPreform ? 'Final Rate (₹/pc)' : 'Rate (₹/unit)'}
             </Text>
             <TextInput style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.text }]} value={rate} onChangeText={setRate} keyboardType="numeric" placeholder="0.00" placeholderTextColor={colors.textTertiary} />
           </View>

@@ -1,42 +1,31 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { availableGroups } from '../navigation/features';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { availableGroups, type FeatureName } from '../navigation/features';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTheme } from '../theme';
+
+const sections: { title: string; routes: FeatureName[] }[] = [
+  { title: 'Records', routes: ['PurchaseList', 'Collections', 'Reports'] },
+  { title: 'Inventory', routes: ['Materials', 'InventoryPlanning', 'StockAdjustment'] },
+  { title: 'Workspace', routes: ['Settings'] },
+];
 
 export default function FeaturesScreen({ navigation }: any) {
   const { colors } = useTheme();
   const boss = useAuthStore(state => state.isBoss());
-  const [query, setQuery] = useState('');
-  const [expanded, setExpanded] = useState(['Daily work']);
-  const groups = availableGroups(boss).map(group => ({ ...group, items: group.items.filter(item => item.title.toLowerCase().includes(query.trim().toLowerCase())) })).filter(group => group.items.length);
-  return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.page}>
-    <View style={[s.search, { backgroundColor: colors.card, borderColor: colors.borderLight }]}><Icon name="magnify" size={22} color={colors.textSecondary} /><TextInput accessibilityLabel="Find a feature" placeholder="Find a feature" placeholderTextColor={colors.textTertiary} value={query} onChangeText={setQuery} style={{ flex: 1, minWidth: 0, fontSize: 16, minHeight: 48, color: colors.text }} />{!!query && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} style={s.clear}><Icon name="close-circle" size={19} color={colors.textSecondary} /></Pressable>}</View>
-    {groups.map(group => {
-      const open = !!query.trim() || expanded.includes(group.title);
-      return <View key={group.title} style={{ gap: 10 }}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setExpanded(previous => previous.includes(group.title) ? previous.filter(value => value !== group.title) : [...previous, group.title])} style={s.groupHeading}><Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{group.title}</Text><Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textSecondary} /></Pressable>
-        {open && <View style={group.title === 'Daily work' ? s.tiles : [s.rows, { backgroundColor: colors.card }]}>
-          {group.items.map(item => <Pressable key={item.name} accessibilityRole="button" onPress={() => navigation.navigate(item.name)} style={({ pressed }) => [group.title === 'Daily work' ? s.tile : s.row, { backgroundColor: colors.card, opacity: pressed ? 0.65 : 1 }]}>
-            <View style={[s.icon, { backgroundColor: colors.primary + '10' }]}><Icon name={item.icon} size={24} color={colors.primary} /></View>
-            <Text style={{ flexShrink: 1, flex: group.title === 'Daily work' ? undefined : 1, color: colors.text, fontSize: 15, fontWeight: '600', lineHeight: 21 }}>{item.title}</Text>
-            {group.title !== 'Daily work' && <Icon name="chevron-right" size={20} color={colors.textTertiary} />}
+  const items = availableGroups(boss).flatMap(group => group.items);
+  return <ScrollView contentContainerStyle={{ padding: 16, gap: 24, width: '100%', maxWidth: 680, alignSelf: 'center' }}>
+    {sections.map(section => <View key={section.title} style={{ gap: 9 }}>
+      <Text accessibilityRole="header" style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600' }}>{section.title}</Text>
+      <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderLight, borderRadius: 14, paddingHorizontal: 16 }}>
+        {section.routes.map(name => items.find(item => item.name === name)).filter(item => !!item).map((item, index) =>
+          <Pressable key={item.name} accessibilityRole="button" accessibilityLabel={item.title} onPress={() => navigation.navigate(item.name)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 10, borderTopWidth: index ? 1 : 0, borderColor: colors.borderLight, opacity: pressed ? 0.7 : 1 })}>
+            <Icon name={item.icon} size={21} color={colors.textSecondary} />
+            <Text style={{ color: colors.text, flex: 1, fontSize: 16 }}>{item.title}</Text>
+            <Icon name="chevron-right" size={19} color={colors.textTertiary} />
           </Pressable>)}
-        </View>}
-      </View>;
-    })}
-    {!groups.length && <Text style={{ color: colors.textSecondary, paddingVertical: 24 }}>No matching features. Try another name.</Text>}
+      </View>
+    </View>)}
   </ScrollView>;
 }
-const s = StyleSheet.create({
-  page: { padding: 16, paddingBottom: 28, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingLeft: 14 },
-  clear: { minHeight: 48, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  groupHeading: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  tile: { flexGrow: 1, flexBasis: '44%', padding: 18, minHeight: 118, borderRadius: 18, gap: 14 },
-  rows: { borderRadius: 18, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, minHeight: 68 },
-  icon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-});

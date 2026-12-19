@@ -111,12 +111,6 @@ export default function ReportsScreen({ navigation }: any) {
           <Text style={[styles.pageSubtitle, { color: colors.textSecondary }]}>
             {canDownloadReport ? 'View closing stock and download monthly Excel reports' : 'View closing stock by month. Excel downloads are available in Boss Mode.'}
           </Text>
-          {canDownloadReport && (
-            <TouchableOpacity accessibilityRole="button" style={[styles.downloadBtn, { alignSelf: 'flex-start', marginTop: 12, backgroundColor: colors.primary }]} onPress={() => navigation.navigate('AccountantExport')}>
-              <MaterialCommunityIcons name="file-excel-outline" color="#FFF" size={18} />
-              <Text style={{ color: '#FFF', fontWeight: '700' }}>Accountant export</Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         {/* Monthly Reports List */}

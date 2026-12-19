@@ -16,12 +16,14 @@ export function MobileForm({ children, label, onSave, saving, disabled, total, s
       {children}
     </ScrollView>
     <View style={[s.footer, { backgroundColor: colors.surface, borderColor: colors.borderLight }]}>
+      <View style={s.footerInner}>
       {total !== undefined && <View style={s.footerTotal}><Text style={{ color: colors.textSecondary, fontSize: 12 }}>Total</Text><Text style={{ color: colors.text, fontSize: 22, fontWeight: '700' }}>{formatCurrency(Number.isFinite(total) ? total : 0)}</Text></View>}
       {!!summary && <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>{summary}</Text>}
       <Pressable accessibilityRole="button" disabled={saving || disabled} accessibilityState={{ disabled: !!(saving || disabled), busy: !!saving }} onPress={onSave}
         style={({ pressed }) => [s.primary, { backgroundColor: colors.primary, opacity: saving || disabled ? 0.5 : pressed ? 0.8 : 1 }]}>
         {saving && <ActivityIndicator color="#FFF" />}<Text style={{ color: '#FFF', fontWeight: '700', fontSize: 16 }}>{saving ? 'Saving…' : label}</Text>
       </Pressable>
+      </View>
     </View>
   </KeyboardAvoidingView>;
 }
@@ -31,6 +33,19 @@ export function MobileSection({ title, hint, children }: { title: string; hint?:
   return <View style={[s.section, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
     <View style={{ gap: 5 }}><Text accessibilityRole="header" style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{title}</Text>{!!hint && <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>{hint}</Text>}</View>
     {children}
+  </View>;
+}
+
+export function OptionalDetails({ title, children }: { title: string; children: React.ReactNode }) {
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  return <View style={{ gap: open ? 14 : 0 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }}
+      onPress={() => setOpen(value => !value)} style={s.billButton}>
+      <Text style={{ flex: 1, color: colors.textSecondary, fontWeight: '600' }}>{title}</Text>
+      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSecondary} />
+    </Pressable>
+    {open && children}
   </View>;
 }
 
@@ -48,7 +63,7 @@ export function MobileField({ label, suffix, ...props }: TextInputProps & { labe
 
 export function MobileChoice({ label, selected, onPress, disabled }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean }) {
   const { colors } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.choice, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.border, opacity: pressed ? 0.7 : 1 }]}>
     {selected && <Icon name="check" color="#FFF" size={17} />}<Text style={{ color: selected ? '#FFF' : colors.text, fontSize: 14, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
   </Pressable>;
@@ -78,6 +93,7 @@ export function MobileBill({ bill }: { bill: BillPreview }) {
         <Text style={{ color: colors.text, fontWeight: '700' }}>{formatCurrency(Number.isFinite(line.amount) ? line.amount : 0)}</Text>
         {!!line.detail && <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{line.detail}</Text>}
       </View>)}
+      {bill.charges && <View style={{ gap: 8 }}><Text style={{ color: colors.text }}>Bottle subtotal {formatCurrency(bill.charges.subtotal)}</Text><Text style={{ color: colors.text }}>GST ({bill.charges.gstPercent}%) {formatCurrency(bill.charges.gstAmount)}</Text><Text style={{ color: colors.text }}>Transport {formatCurrency(bill.charges.transportCost)}</Text><Text style={{ color: colors.text, fontWeight: '700' }}>Total {formatCurrency(bill.total)}</Text></View>}
       {!bill.lines.length && <Text style={{ color: colors.textSecondary }}>Select an item to see bill details.</Text>}
       {!!bill.notes?.trim() && <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>{bill.notes.trim()}</Text>}
     </View>}
@@ -86,12 +102,13 @@ export function MobileBill({ bill }: { bill: BillPreview }) {
 
 const s = StyleSheet.create({
   page: { padding: 16, paddingBottom: 24, gap: 16, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  section: { padding: 18, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, gap: 18 },
+  section: { padding: 16, borderRadius: 14, borderWidth: 1, gap: 14 },
   inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12 },
   input: { flex: 1, minWidth: 0, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17 },
   choice: { minHeight: 48, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
   date: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, minHeight: 64, borderWidth: 1, borderRadius: 12 },
-  footer: { paddingHorizontal: 16, paddingVertical: 12, gap: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  footer: { paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1 },
+  footerInner: { width: '100%', maxWidth: 568, alignSelf: 'center', gap: 8 },
   footerTotal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
   primary: { minHeight: 52, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 12 },
   billButton: { flexDirection: 'row', minHeight: 48, alignItems: 'center', gap: 12 },

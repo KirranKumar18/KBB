@@ -101,6 +101,8 @@ export async function getMonthlyAdjustmentsByType(
 }
 
 export async function deleteAdjustment(db: SQLiteDatabase, id: number): Promise<void> {
+  const generated = await db.getFirstAsync<{ reason: string }>('SELECT reason FROM stock_adjustments WHERE id=?', id);
+  if (generated?.reason.startsWith('Automatic bottles from purchase #')) throw new Error('Edit the source purchase to update automatic bottle stock.');
   if (usesSharedInventory()) { await commitInventoryMutation(db, 'adjustment_delete', { id }); return; }
 
   await db.runAsync('DELETE FROM stock_adjustments WHERE id = ?', [id]);

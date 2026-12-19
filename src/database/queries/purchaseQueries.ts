@@ -1,3 +1,4 @@
+import { refreshAutomaticBottles } from './automaticBottleQueries';
 import { usesSharedInventory, commitInventoryMutation } from '../../services/sharedInventory';
 import { type SQLiteDatabase } from 'expo-sqlite';
 import { Purchase, PurchaseWithType, TransactionFilter } from '../../types';
@@ -13,13 +14,7 @@ export async function addPurchase(
 ): Promise<number> {
   if (usesSharedInventory()) return (await commitInventoryMutation(db, 'purchase_create', { entries: [{ preformTypeId, quantity, rate }], supplier, date, notes })).id;
 
-  const now = new Date().toISOString();
-  const result = await db.runAsync(
-    `INSERT INTO purchases (preform_type_id, quantity, rate, supplier, date, notes, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [preformTypeId, quantity, rate, supplier, date, notes, now, now]
-  );
-  return result.lastInsertRowId;
+  return (await addBatchPurchases(db, [{ preformTypeId, quantity, rate }], supplier, date, notes))[0];
 }
 
 export async function addBatchPurchases(
@@ -34,14 +29,17 @@ export async function addBatchPurchases(
   const ids: number[] = [];
   const now = new Date().toISOString();
 
-  for (const entry of entries) {
-    const result = await db.runAsync(
-      `INSERT INTO purchases (preform_type_id, quantity, rate, supplier, date, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [entry.preformTypeId, entry.quantity, entry.rate, supplier, date, notes, now, now]
-    );
-    ids.push(result.lastInsertRowId);
-  }
+  await db.withTransactionAsync(async () => {
+    for (const entry of entries) {
+      const result = await db.runAsync(
+        `INSERT INTO purchases (preform_type_id, quantity, rate, supplier, date, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [entry.preformTypeId, entry.quantity, entry.rate, supplier, date, notes, now, now]
+      );
+      await refreshAutomaticBottles(db, result.lastInsertRowId, true);
+      ids.push(result.lastInsertRowId);
+    }
+  });
   return ids;
 }
 
@@ -57,22 +55,28 @@ export async function updatePurchase(
 ): Promise<void> {
   if (usesSharedInventory()) { await commitInventoryMutation(db, 'purchase_update', { id, preformTypeId, quantity, rate, supplier, date, notes }); return; }
 
-  const now = new Date().toISOString();
-  await db.runAsync(
-    `UPDATE purchases SET preform_type_id = ?, quantity = ?, rate = ?, supplier = ?, date = ?, notes = ?, updated_at = ?
-     WHERE id = ? AND deleted_at IS NULL`,
-    [preformTypeId, quantity, rate, supplier, date, notes, now, id]
-  );
+  await db.withTransactionAsync(async () => {
+    const now = new Date().toISOString();
+    await db.runAsync(
+      `UPDATE purchases SET preform_type_id = ?, quantity = ?, rate = ?, supplier = ?, date = ?, notes = ?, updated_at = ?
+       WHERE id = ? AND deleted_at IS NULL`,
+      [preformTypeId, quantity, rate, supplier, date, notes, now, id]
+    );
+    await refreshAutomaticBottles(db, id);
+  });
 }
 
 export async function softDeletePurchase(db: SQLiteDatabase, id: number): Promise<void> {
   if (usesSharedInventory()) { await commitInventoryMutation(db, 'purchase_delete', { id }); return; }
 
-  const now = new Date().toISOString();
-  await db.runAsync(
-    'UPDATE purchases SET deleted_at = ?, updated_at = ? WHERE id = ?',
-    [now, now, id]
-  );
+  await db.withTransactionAsync(async () => {
+    const now = new Date().toISOString();
+    await db.runAsync(
+      'UPDATE purchases SET deleted_at = ?, updated_at = ? WHERE id = ?',
+      [now, now, id]
+    );
+    await refreshAutomaticBottles(db, id);
+  });
 }
 
 export async function getPurchases(

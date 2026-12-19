@@ -78,7 +78,7 @@ export default function ItemSelectModal({
         <View style={styles.triggerRight}>
           <View style={[styles.unitBadge, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
             <Text style={[styles.unitBadgeText, { color: colors.primary }]}>
-              {selectedMaterial.unit}
+              {selectedMaterial.id === 'cap' ? 'Boxes' : selectedMaterial.unit}
             </Text>
           </View>
           <MaterialCommunityIcons
@@ -197,7 +197,7 @@ export default function ItemSelectModal({
                                   { color: isSelected ? '#FFFFFF' : colors.textSecondary },
                                 ]}
                               >
-                                {item.unit}
+                                {item.id === 'cap' ? 'Boxes' : item.unit}
                               </Text>
                             </View>
                           </View>

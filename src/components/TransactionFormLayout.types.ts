@@ -8,6 +8,7 @@ export type BillPreview = {
   vehicleNo?: string;
   notes?: string;
   lines: { name: string; quantity: number; unit: string; rate: number; amount: number; detail?: string }[];
+  charges?: { subtotal: number; gstPercent: number; gstAmount: number; transportCost: number };
   total: number;
 };
 
